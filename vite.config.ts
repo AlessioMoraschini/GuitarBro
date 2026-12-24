@@ -1,9 +1,35 @@
+import { createHash } from 'node:crypto';
 import { alphaTab } from '@coderline/alphatab-vite';
 import { defineConfig } from 'vitest/config';
 
+const STATIC = ['./', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'font/Bravura.woff2', 'soundfont/sonivox.sf2'];
+
+/** Writes a service worker that knows this build's files, so the installed app works offline. */
+const offline = () => ({
+  name: 'offline',
+  apply: 'build' as const,
+  generateBundle(this: { emitFile(f: object): void }, _: unknown, bundle: Record<string, unknown>) {
+    const files = [...STATIC, ...Object.keys(bundle).filter(f => f.startsWith('assets/'))];
+    const version = createHash('sha256').update(files.join()).digest('hex').slice(0, 10);
+    this.emitFile({ type: 'asset', fileName: 'sw.js', source: `const CACHE = 'guitarbro-${version}';
+const FILES = ${JSON.stringify(files)};
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
+self.addEventListener('activate', e => e.waitUntil(caches.keys()
+  .then(keys => Promise.all(keys.filter(k => k.startsWith('guitarbro-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;
+  // the page itself comes from the network when possible, so updates arrive at the next opening
+  e.respondWith(e.request.mode === 'navigate'
+    ? fetch(e.request).catch(() => caches.match('./'))
+    : caches.match(e.request).then(hit => hit ?? fetch(e.request)));
+});
+` });
+  },
+});
+
 export default defineConfig({
   base: './', // works from any folder, GitHub Pages included
-  plugins: [alphaTab()],
+  plugins: [alphaTab(), offline()],
   build: { chunkSizeWarningLimit: 2000 },
   test: { include: ['test/**/*.test.ts'] },
 });

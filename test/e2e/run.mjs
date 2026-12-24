@@ -78,7 +78,7 @@ const HELPERS = `window.tab = (track, from = 0, to = 99) => guitarBro.api.score.
   (x.notes.map(n => (n.isTieDestination ? 't' : '') + n.realValue).join('+') || 'r') + '/' + x.duration + '.'.repeat(x.dots)).join(' '));
 window.notes = (track, from = 0, to = 99) => guitarBro.api.score.tracks[track].staves[0].bars.slice(from, to).flatMap(b => b.voices[0].beats).flatMap(b => b.notes).filter(n => !n.isTieDestination);
 window.pick = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('change')); };
-window.bar = n => { const c = document.getElementById('bars').getBoundingClientRect(); document.getElementById('bars').dispatchEvent(new MouseEvent('click', { clientX: c.left + n * 26 + 10, clientY: c.top + 30, bubbles: true })); };`;
+window.bar = n => { const c = document.getElementById('bars').getBoundingClientRect(); document.getElementById('bars').dispatchEvent(new MouseEvent('click', { clientX: c.left + n * 20 + 10, clientY: c.top + 25, bubbles: true })); };`;
 
 const FAKE_MIDI = `(() => { const input = new EventTarget(); Object.assign(input, { id: 'k1', name: 'Fake keys', state: 'connected', open: async () => input });
   navigator.requestMIDIAccess = async () => ({ inputs: new Map([['k1', input]]) });
@@ -152,6 +152,97 @@ const scenarios = {
     return got.join(' | ');
   }),
 
+  countin: () => browser('count-in: still score, on the beat, safe to interrupt', {}, FAKE_MIDI, async ({ js, until, shot }) => {
+    await js('document.getElementById("enableMidi").click()'); await until('document.querySelector("#source option[value=\'midi:k1\']")');
+    await js(`pick("source","midi:k1"); bar(2); window.beats = []; window.starts = [];
+      new MutationObserver(() => { const c = document.getElementById('count'); if (!c.hidden) beats.push([c.textContent, performance.now()]); }).observe(document.getElementById('count'), { childList: true });
+      let from = null; guitarBro.api.playerPositionChanged.on(e => { if (e.isSeek) from = null; else if (from === null) { from = performance.now() - e.currentTime; starts.push(from + 5000); } });
+      window.cursorX = () => document.querySelector('.at-cursor-beat').getBoundingClientRect().left`);
+    const press = id => js(`document.getElementById('${id}').click()`);
+    const errors = [];
+    for (let i = 0; i < 3; i++) {
+      await js('bar(2); beats.length = 0; starts.length = 0');
+      await until('cursorX() > 0', 5000); await sleep(200); const x = await js('cursorX()');
+      await press('play'); await sleep(1500);
+      const moved = await js('cursorX()'); assert(moved === x, `cursor moved while counting, run ${i}: ${x} -> ${moved}`);
+      if (!i) await shot('count-in');
+      await until('starts.length', 4000); await sleep(200);
+      const [beats, starts] = await js('[beats, starts]');
+      assert(beats.map(b => b[0]).join('') === '1234', `beats ${beats.map(b => b[0])}`);
+      errors.push(Math.round(starts[0] - await js(`performance.getEntriesByName('downbeat').at(-1).startTime`)));
+      await press('play'); await sleep(200);
+    }
+    assert(errors.every(e => Math.abs(e) < 30), `downbeat off by ${errors} ms`);
+    // the reported bug: stop while counting, switch the count-in off, play
+    await press('record'); await until('!document.getElementById("count").hidden'); await sleep(400); await press('record');
+    assert(await js('document.getElementById("count").hidden && !document.body.classList.contains("recording")'), 'count-in did not stop');
+    await press('countIn'); await js('bar(2)'); await sleep(200); await js('starts.length = 0; beats.length = 0'); await press('play'); await until('starts.length', 1500);
+    const a = await js('guitarBro.api.tickPosition'); await sleep(500);
+    assert(await js('guitarBro.api.tickPosition') > a + 400 && !(await js('beats.length')), 'playback stuck after an interrupted count-in');
+    await press('play');
+    return `downbeat error ${errors.join(', ')} ms`;
+  }),
+
+  replay: () => browser('playback works after a take', {}, FAKE_MIDI + PERFORM, async ({ js, until, idle }) => {
+    await js('document.getElementById("enableMidi").click()'); await until('document.querySelector("#source option[value=\'midi:k1\']")');
+    await js('pick("source","midi:k1"); document.getElementById("countIn").click(); bar(2)');
+    await js('document.getElementById("record").click()'); await js('perform(2 * 3840, [[0,.9,60,90],[1,.9,62,90]])');
+    await js('document.getElementById("record").click()'); await idle();
+    for (let i = 0; i < 2; i++) {
+      await js('document.getElementById("play").click()'); await sleep(900);
+      const at = await js('guitarBro.api.tickPosition'); assert(at > 2 * 3840 + 700, `position ${at}`);
+      await js('document.getElementById("play").click(); bar(2)'); await sleep(500);
+    }
+  }),
+
+  track: () => browser('add a track', {}, '', async ({ js, idle, key, shot }) => {
+    await js('document.getElementById("addTrack").click(); document.getElementById("trackInstrument").value = "bass"; document.getElementById("trackName").value = "Low end"; document.querySelector("#trackDialog .primary").click()');
+    await sleep(300); await idle();
+    assert(await js('guitarBro.api.score.tracks.map(t => t.name).at(-1) === "Low end" && document.querySelectorAll(".track").length === 4 && document.querySelectorAll(".track")[3].classList.contains("on")'), 'track missing');
+    await js('bar(0)'); await key('5'); await idle(); await sleep(400); await shot('track');
+    // bar() clicks the first row, so go back to the new one
+    await js('document.querySelectorAll(".track")[3].querySelector(".name").click()'); await idle(); await key('7'); await idle(); await sleep(500); await shot('track');
+    assert((await js('tab(3,0,1)[0]')).startsWith('50/4') && await js('guitarBro.api.score.tracks[3].staves[0].bars.length') === 8, `wrote ${await js('tab(3,0,1)[0]')}`);
+    const channels = await js('guitarBro.api.score.tracks.map(t => t.playbackInfo.primaryChannel)');
+    assert(new Set(channels).size === 4, `channels ${channels}`);
+    await js('document.getElementById("play").click()'); await sleep(3400);
+    assert(await js('guitarBro.api.tickPosition') > 300, 'does not play'); await js('document.getElementById("play").click()');
+    for (let i = 0; i < 3; i++) await key('z', { modifiers: 2 });
+    await idle(); assert(await js('guitarBro.api.score.tracks.length === 3 && document.querySelectorAll(".track").length === 3'), 'undo keeps the track');
+  }),
+
+  settings: () => browser('device status and input test', { wav: wav(pluck([0, 1, 2, 3].map(i => ({ at: i * 0.5, length: 0.45, pitches: [45], gain: 0.8 })), 48000), 48000) }, FAKE_MIDI, async ({ js, until, shot }) => {
+    const text = id => js(`document.getElementById('${id}').textContent`);
+    await js('document.getElementById("openSettings").click()'); await sleep(400);
+    const before = [await text('midiState'), await text('audioState')];
+    await js('document.getElementById("enableMidi").click()'); await until('document.getElementById("midiState").textContent.startsWith("Allowed, 1")');
+    await js('document.getElementById("enableAudio").click()'); await until('document.getElementById("audioState").textContent.startsWith("Allowed")');
+    await js('pick("defaultSource","midi:k1"); document.getElementById("testInput").click()'); await sleep(300);
+    assert((await text('testText')).startsWith('No signal'), await text('testText'));
+    await js('midi(0x90, 60, 93)'); await sleep(100);
+    assert(await text('testText') === 'C4, velocity 93', await text('testText'));
+    await js('pick("defaultSource", document.querySelector("#defaultSource optgroup[label=Audio] option").value)');
+    assert(await text('testInput') === 'Test input', 'test must stop when the source changes');
+    await js('document.getElementById("testInput").click()'); await until('/dB.*A2/.test(document.getElementById("testText").textContent)', 6000); await shot('settings');
+    const heard = await text('testText');
+    await js('document.getElementById("testOutput").click(); document.querySelector("#settings .primary").click()'); await sleep(200);
+    assert(await text('testInput') === 'Test input', 'test must stop with the dialog');
+    return `${before.join(' / ')} -> ${heard}`;
+  }),
+
+  offline: () => browser('installable and offline', {}, '', async ({ js, until, send }) => {
+    if (process.env.APP_URL?.includes('5199')) return 'dev server, skipped';
+    await until('navigator.serviceWorker.ready.then(r => !!r.active)');
+    const { result } = await send('Page.getInstallabilityErrors');
+    assert(!result.installabilityErrors.length, JSON.stringify(result.installabilityErrors));
+    await sleep(500); await send('Network.enable'); await send('Page.reload'); await until('window.guitarBro?.idle()');
+    await js('navigator.serviceWorker.controller || Promise.reject(new Error("page not controlled"))' + '&& true');
+    const cached = await js(`(async () => { const c = await caches.open((await caches.keys())[0]); return (await c.keys()).map(r => new URL(r.url).pathname); })()`);
+    assert(cached.some(p => p.endsWith('.sf2')) && cached.some(p => p.includes('worklet')), `cached ${cached}`);
+    await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+    await send('Page.reload'); await sleep(500); await until('window.guitarBro?.api.isReadyForPlayback && guitarBro.api.boundsLookup');
+  }),
+
   output: () => browser('output device', {}, '', async ({ js, until }) => {
     await js('document.getElementById("enableAudio").click()'); await sleep(500);
     await js('document.getElementById("openSettings").click()'); await sleep(1000);
@@ -193,5 +284,7 @@ const scenarios = {
 };
 
 const wanted = process.argv.slice(2);
-await Promise.all(Object.entries(scenarios).filter(([k]) => !wanted.length || wanted.includes(k)).map(([, run]) => run()));
+// a few browsers at a time: more would starve each other and spoil the timing checks
+const queue = Object.entries(scenarios).filter(([k]) => !wanted.length || wanted.includes(k)).map(([, run]) => run);
+await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await queue.shift()(); }));
 server.close();

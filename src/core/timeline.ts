@@ -23,25 +23,26 @@ export class Timeline {
   get lastTick() { return this.anchors[this.anchors.length - 1]?.tick ?? 0; }
 
   /** Median offset between song time and wall clock. */
-  private offset() {
-    const d = this.anchors.map(a => a.songMs - a.atMs).sort((x, y) => x - y);
+  private offset(recent: number) {
+    const d = this.anchors.slice(-recent).map(a => a.songMs - a.atMs).sort((x, y) => x - y);
     return d[d.length >> 1];
   }
 
-  mapper(latencyMs: number): (ms: number) => number {
+  /** @param recent how many reports to fit; the live view needs only the latest */
+  mapper(latencyMs: number, recent = Infinity): (ms: number) => number {
     const a = this.anchors;
-    const offset = this.offset();
+    const offset = this.offset(recent);
     return ms => {
       const song = ms - latencyMs + offset;
-      let i = 1;
-      while (i < a.length - 1 && a[i].songMs < song) i++;
+      let i = 1, hi = a.length - 1;
+      while (i < hi) { const mid = (i + hi) >> 1; if (a[mid].songMs < song) i = mid + 1; else hi = mid; }
       const p = a[i - 1], q = a[i];
       return p.tick + ((song - p.songMs) / (q.songMs - p.songMs)) * (q.tick - p.tick);
     };
   }
 
-  toTicks(events: NoteEvent[], latencyMs: number): TickNote[] {
-    const map = this.mapper(latencyMs);
+  toTicks(events: NoteEvent[], latencyMs: number, recent = Infinity): TickNote[] {
+    const map = this.mapper(latencyMs, recent);
     return events.map(({ onMs, offMs, ...rest }) => ({ ...rest, start: map(onMs), end: map(offMs) }));
   }
 }

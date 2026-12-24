@@ -144,6 +144,11 @@ export class TakeAnalyzer {
   constructor(readonly rate: number, private readonly options: AnalysisOptions) {}
 
   get level() { return this.frames[this.frames.length - 1]?.rms ?? 0; }
+  /** Pitch heard in the last moments, or null when nothing clear sounds. */
+  get pitch() {
+    const clear = this.frames.slice(-12).filter(f => f.clarity > 0.85);
+    return clear.length > 6 ? Math.round(median(clear.map(f => f.pitch))) : null;
+  }
   get durationMs() { return (this.length / this.rate) * 1000; }
 
   push(chunk: Float32Array) {

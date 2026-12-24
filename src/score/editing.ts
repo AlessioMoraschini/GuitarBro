@@ -161,6 +161,24 @@ export function writeTake(targets: Bar[], bars: (QuantBeat[] | null)[], groups: 
   return combine(...edits);
 }
 
+/** Adds an empty track taken from a one-track score with the same number of bars. */
+export function appendTrack(score: Score, source: Score, name: string): Edit {
+  const track = source.tracks[0];
+  track.name = name;
+  track.shortName = name.slice(0, 10);
+  const used = score.tracks.flatMap(t => [t.playbackInfo.primaryChannel, t.playbackInfo.secondaryChannel]);
+  const free = (after: number) => (after + 1 === 9 ? 10 : after + 1); // channel 10 is for drums
+  track.playbackInfo.primaryChannel = free(Math.max(-1, ...used));
+  track.playbackInfo.secondaryChannel = free(track.playbackInfo.primaryChannel);
+  const model0 = score.tracks[0]?.staves[0];
+  track.staves[0].bars.forEach((bar, i) => {
+    if (!model0) return;
+    bar.keySignature = model0.bars[i].keySignature;
+    bar.keySignatureType = model0.bars[i].keySignatureType;
+  });
+  return { apply: () => score.addTrack(track), revert: () => void score.tracks.pop() };
+}
+
 /** Appends empty bars that continue the last one. Undo removes them. */
 export function appendBars(score: Score, count: number): Edit {
   const from = score.masterBars.length;

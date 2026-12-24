@@ -1,8 +1,9 @@
 import * as alphaTab from '@coderline/alphatab';
 import { DYNAMICS } from './core/dynamics';
+import { CountIn, learnStartDelay, playTestSound } from './countIn';
 import type { Polyphony } from './core/audioAnalysis';
 import type { WrittenValue } from './core/quantize';
-import { enableAudio, enableMidi, listSources, onSourcesChanged } from './input/sources';
+import { enableAudio, enableMidi, inputAccess, listSources, onSourcesChanged, openSource, type Access, type InputSession } from './input/sources';
 import { prefs, setPref } from './preferences';
 import { Recorder } from './recorder';
 import * as edit from './score/editing';
@@ -15,9 +16,12 @@ import { Navigator } from './ui/navigator';
 import './ui/style.css';
 
 const { StaveProfile } = alphaTab;
+const pageColors = () => (prefs.page === 'dark'
+  ? { staffLineColor: '#4a4d53', barSeparatorColor: '#6b6f76', barNumberColor: '#92969d', mainGlyphColor: '#d9dbde', secondaryGlyphColor: '#d9dbde66', scoreInfoColor: '#d9dbde' }
+  : { staffLineColor: '#a5a5a5', barSeparatorColor: '#222211', barNumberColor: '#a04a10', mainGlyphColor: '#000000', secondaryGlyphColor: '#00000066', scoreInfoColor: '#000000' });
 const api = new alphaTab.AlphaTabApi($('score'), {
   core: { fontDirectory: './font/', includeNoteBounds: true },
-  display: { staveProfile: StaveProfile[prefs.view] },
+  display: { staveProfile: StaveProfile[prefs.view], scale: 0.9, resources: pageColors() },
   player: {
     playerMode: alphaTab.PlayerMode.EnabledSynthesizer, soundFont: './soundfont/sonivox.sf2',
     scrollElement: $('scroll'), enableUserInteraction: true,
@@ -34,6 +38,7 @@ let cursor: { beat: alphaTab.model.Beat; string: number } | null = null;
 let value = { duration: 4, dots: 0 };
 let recorder: Recorder | null = null;
 let preparing = false;
+let counting: CountIn | null = null;
 let mutedForTake = false;
 let midiStale = false;
 let midiTimer = 0;
@@ -52,6 +57,7 @@ const navigator_ = new Navigator({
 });
 
 function openScore(score: alphaTab.model.Score, name: string, fx: GearFx | null, isFile: boolean) {
+  cancelCount();
   api.stop();
   history.clear();
   gear = fx; fromFile = isFile; fileName = name;
@@ -106,8 +112,9 @@ function draw(render: () => void) {
 function refresh() {
   const score = api.score!;
   score.finish(api.settings);
-  draw(() => api.render());
-  navigator_.draw();
+  trackIndex = Math.min(trackIndex, score.tracks.length - 1);
+  draw(() => api.renderTracks([score.tracks[trackIndex]]));
+  if ($('tracks').children.length !== score.tracks.length) navigator_.load(score); else navigator_.draw();
   updateButtons();
   midiStale = true;
   clearTimeout(midiTimer);
@@ -225,7 +232,7 @@ function updateButtons() {
   const busy = !!recorder || preparing, note = currentNote();
   $<HTMLButtonElement>('undo').disabled = busy || !history.canUndo;
   $<HTMLButtonElement>('redo').disabled = busy || !history.canRedo;
-  for (const id of ['new', 'open', 'addBars', 'speed', 'customSpeed', 'source', 'dot', 'beatDynamics']) $<HTMLButtonElement>(id).disabled = busy;
+  for (const id of ['new', 'open', 'addBars', 'speed', 'customSpeed', 'source', 'dot', 'beatDynamics', 'addTrack']) $<HTMLButtonElement>(id).disabled = busy;
   durationButtons.forEach((b, i) => { press(b, 2 ** i === value.duration); b.disabled = busy; });
   toolButtons.forEach((b, i) => { press(b, !!note && TOOLS[i][3](note)); b.disabled = busy; });
   press($('dot'), value.dots > 0);
@@ -243,7 +250,6 @@ speedSelect.onchange = customSpeed.onchange = applySpeed;
 
 function applyClicks() {
   api.metronomeVolume = prefs.metronome ? 1 : 0;
-  api.countInVolume = prefs.countIn ? 1 : 0;
   press($('metronome'), prefs.metronome);
   press($('countIn'), prefs.countIn);
 }
@@ -251,15 +257,66 @@ const toggleMetronome = () => { setPref('metronome', !prefs.metronome); applyCli
 $('metronome').onclick = toggleMetronome;
 $('countIn').onclick = () => { setPref('countIn', !prefs.countIn); applyClicks(); };
 
+/** The first start loads the synth's audio module, which takes long enough to miss a downbeat. */
+let warm = false;
+function warmUp() {
+  if (warm || isPlaying() || !api.player) return;
+  warm = true;
+  api.player.output.play();
+  api.player.output.pause();
+}
+for (const gesture of ['pointerdown', 'keydown']) addEventListener(gesture, warmUp, { capture: true });
+
+/** Starts the player, after a bar of clicks when asked. The score stays still while counting. */
+function startPlayer() {
+  const go = () => {
+    hideCount();
+    const at = performance.now(), from = api.timePosition;
+    const learn = api.playerPositionChanged.on(e => {
+      if (e.isSeek || !isPlaying()) return;
+      learn();
+      learnStartDelay(performance.now() - at - (e.currentTime - from));
+    });
+    api.play();
+  };
+  if (!prefs.countIn) return go();
+  const tick = api.tickPosition;
+  const bar = api.tickCache?.masterBars.find(m => tick >= m.start && tick < m.end) ?? api.tickCache?.masterBars[0];
+  if (!bar) return go();
+  const { timeSignatureNumerator: beats, timeSignatureDenominator: unit } = bar.masterBar;
+  $('play').querySelector('use')!.setAttribute('href', '#i-pause');
+  warmUp();
+  counting = new CountIn({
+    beats, beatMs: (60000 / bar.tempo) * (4 / unit) / api.playbackSpeed, output: prefs.output, volume: prefs.volume / 100, start: go,
+    onBeat: beat => {
+      const c = $('count');
+      c.textContent = String(beat + 1);
+      c.hidden = false;
+      c.classList.remove('beat');
+      void c.offsetWidth; // restarts the animation
+      c.classList.add('beat');
+    },
+  });
+}
+function hideCount() { counting = null; $('count').hidden = true; }
+function cancelCount() {
+  if (!counting) return;
+  counting.cancel();
+  hideCount();
+  $('play').querySelector('use')!.setAttribute('href', '#i-play');
+}
+
 function togglePlay() {
   if (recorder) return void stopRecording();
   if (preparing) return;
+  if (counting) return cancelCount();
+  if (isPlaying()) return api.pause();
   if (!api.isReadyForPlayback) return toast('Sounds are still loading.');
   syncMidi();
-  api.playPause();
+  startPlayer();
 }
 $('play').onclick = togglePlay;
-$('stop').onclick = () => { if (recorder) stopRecording(); else { api.stop(); seek(0); } };
+$('stop').onclick = () => { if (recorder) stopRecording(); else { cancelCount(); api.stop(); seek(0); } };
 $('record').onclick = () => (recorder ? stopRecording() : void startRecording());
 
 async function startRecording() {
@@ -269,6 +326,7 @@ async function startRecording() {
   if (!prefs.source) return toast('Choose a source first. Allow MIDI or audio input in Settings.');
   if (!api.isReadyForPlayback) return toast('Sounds are still loading.');
   preparing = true;
+  cancelCount();
   updateButtons();
   try {
     if (isPlaying()) api.pause();
@@ -285,7 +343,7 @@ async function startRecording() {
     if (mutedForTake) api.changeTrackMute([t], true);
     document.body.classList.add('recording');
     $('live').hidden = false;
-    if (!api.play()) throw new Error('Playback could not start.');
+    startPlayer();
     requestAnimationFrame(tick);
   } catch (e) {
     recorder?.close();
@@ -304,13 +362,14 @@ function leaveRecording() {
   mutedForTake = false;
   document.body.classList.remove('recording');
   $('live').hidden = true;
-  $('meter').style.transform = 'scaleX(0)';
+  setLevel('meter', 0);
 }
 
 function stopRecording() {
   const take = recorder;
   if (!take) return;
   recorder = null;
+  if (counting) { cancelCount(); take.close(); leaveRecording(); return updateButtons(); }
   // the repeats are unrolled here, exactly as they were heard
   const passes = (api.tickCache?.masterBars ?? []).map(m => ({ bar: m.masterBar.index, start: m.start }));
   const startBar = cursor?.beat.voice.bar.index ?? 0;
@@ -325,11 +384,11 @@ function stopRecording() {
   updateButtons();
 }
 
-let frame = 0;
+const setLevel = (id: string, level: number) => $(id).style.setProperty('--level', `${level * 100}%`);
 function tick() {
   if (!recorder) return;
-  $('meter').style.transform = `scaleX(${recorder.level()})`;
-  if (frame++ % 6 === 0) drawLive(recorder);
+  setLevel('meter', recorder.level());
+  drawLive(recorder);
   requestAnimationFrame(tick);
 }
 
@@ -342,7 +401,7 @@ api.playerPositionChanged.on(e => {
 });
 api.playerStateChanged.on(e => {
   const playing = e.state === alphaTab.synth.PlayerState.Playing;
-  $('play').textContent = playing ? '❚❚' : '▶';
+  $('play').querySelector('use')!.setAttribute('href', playing ? '#i-pause' : '#i-play');
   if (!playing) { if (recorder && !preparing) stopRecording(); syncMidi(); }
 });
 
@@ -371,7 +430,7 @@ $('save').onclick = () => {
 };
 
 const newDialog = $<HTMLDialogElement>('newDialog');
-$('newInstrument').append(...Object.entries(INSTRUMENTS).map(([k, i]) => new Option(i.label, k)));
+for (const id of ['newInstrument', 'trackInstrument']) $(id).append(...Object.entries(INSTRUMENTS).map(([k, i]) => new Option(i.label, k)));
 $('new').onclick = () => { newDialog.returnValue = ''; newDialog.showModal(); };
 newDialog.onclose = () => {
   if (newDialog.returnValue !== 'create') return;
@@ -382,6 +441,18 @@ newDialog.onclose = () => {
   const tex = newScoreTex({ title, tempo: within('newTempo', 30, 300), numerator, denominator, bars: within('newBars', 1, 300), instrument: v('newInstrument') });
   openScore(alphaTab.importer.ScoreLoader.loadAlphaTex(tex, api.settings), title, null, false);
 };
+const trackDialog = $<HTMLDialogElement>('trackDialog');
+$('addTrack').onclick = () => { trackDialog.returnValue = ''; $<HTMLInputElement>('trackName').value = ''; trackDialog.showModal(); };
+trackDialog.onclose = () => whenDrawn(() => {
+  const score = api.score;
+  if (trackDialog.returnValue !== 'create' || !score) return;
+  const instrument = $<HTMLSelectElement>('trackInstrument').value;
+  const blank = newScoreTex({ title: '', tempo: 120, numerator: 4, denominator: 4, bars: score.masterBars.length, instrument });
+  const source = alphaTab.importer.ScoreLoader.loadAlphaTex(blank, api.settings);
+  trackIndex = score.tracks.length;
+  run(edit.appendTrack(score, source, $<HTMLInputElement>('trackName').value.trim() || INSTRUMENTS[instrument].label));
+  selectTrack(trackIndex, cursor?.beat.voice.bar.index ?? 0);
+});
 $('addBars').onclick = () => whenDrawn(() => { if (api.score) run(edit.appendBars(api.score, 4)); });
 
 // ---------- options ----------
@@ -416,8 +487,25 @@ bind('view', () => prefs.view, v => setPref('view', v as 'ScoreTab' | 'Tab'), ()
   draw(() => api.render());
 });
 
+bind('page', () => prefs.page, v => setPref('page', v as 'dark' | 'light'), () => {
+  const changed = (document.documentElement.dataset.page ?? prefs.page) !== prefs.page;
+  document.documentElement.dataset.page = prefs.page;
+  if (!changed) return;
+  const { resources } = api.settings.display;
+  for (const [key, color] of Object.entries(pageColors())) Object.assign(resources, { [key]: alphaTab.model.Color.fromJson(color) });
+  api.updateSettings();
+  draw(() => api.render());
+});
+
+const ACCESS: Record<Access, string> = { on: 'Allowed', ask: 'Not allowed yet', blocked: 'Blocked: change it from the address bar', unsupported: 'Not supported by this browser' };
 async function fillSources() {
-  const sources = await listSources();
+  const [sources, access] = await Promise.all([listSources(), inputAccess()]);
+  for (const kind of ['midi', 'audio'] as const) {
+    const state = access[kind], count = sources.filter(s => s.kind === kind).length;
+    $(`${kind}Dot`).className = state;
+    $(`${kind}State`).textContent = state !== 'on' ? ACCESS[state] : count ? `Allowed, ${count} device${count > 1 ? 's' : ''}` : 'Allowed, no device found';
+    $(kind === 'midi' ? 'enableMidi' : 'enableAudio').hidden = state !== 'ask';
+  }
   for (const id of ['source', 'defaultSource']) {
     const select = $<HTMLSelectElement>(id);
     const group = (label: string, kind: string) => {
@@ -430,7 +518,7 @@ async function fillSources() {
     select.value = prefs.source;
   }
 }
-for (const id of ['source', 'defaultSource']) $<HTMLSelectElement>(id).onchange = e => { setPref('source', (e.target as HTMLSelectElement).value); void fillSources(); };
+for (const id of ['source', 'defaultSource']) $<HTMLSelectElement>(id).onchange = e => { setPref('source', (e.target as HTMLSelectElement).value); stopTest(); void fillSources(); };
 onSourcesChanged(() => void fillSources());
 
 const outputSelect = $<HTMLSelectElement>('output');
@@ -450,6 +538,41 @@ outputSelect.onchange = () => {
 const allow = (id: string, ask: () => Promise<void>) => { $(id).onclick = () => ask().then(fillSources).catch((e: Error) => toast(`Access was not granted: ${e.message}`)); };
 allow('enableMidi', enableMidi);
 allow('enableAudio', enableAudio);
+// ---------- device test ----------
+let test: InputSession | null = null;
+function stopTest() {
+  test?.close();
+  test = null;
+  $('testInput').textContent = 'Test input';
+  $('testText').textContent = '';
+  $('testGate').hidden = true;
+  setLevel('testMeter', 0);
+}
+$('testGate').hidden = true;
+$('testInput').onclick = async () => {
+  if (test) return stopTest();
+  const { source } = prefs;
+  if (!source) { $('testText').textContent = 'Choose a source first.'; return; }
+  try {
+    const session = await openSource(source, { polyphony: 'mono', gateDb: prefs.gate, expression: false, lowestPitch: 28, highestPitch: 88 }, prefs.transpose);
+    if (test || source !== prefs.source || !$<HTMLDialogElement>('settings').open) return session.close();
+    test = session;
+    $('testInput').textContent = 'Stop test';
+    const audio = source.startsWith('audio:');
+    $('testGate').hidden = !audio;
+    const show = () => {
+      if (test !== session) return;
+      $('testGate').style.left = `${((prefs.gate + 60) / 60) * 100}%`;
+      setLevel('testMeter', session.level());
+      $('testText').textContent = session.describe() ?? (audio && session.level() > 0 ? 'Below the noise gate' : 'No signal, play something');
+      requestAnimationFrame(show);
+    };
+    show();
+  } catch (e) { $('testText').textContent = `Could not open it: ${(e as Error).message}`; }
+};
+$<HTMLDialogElement>('settings').addEventListener('close', stopTest);
+$('testOutput').onclick = () => void playTestSound(prefs.output, prefs.volume / 100);
+
 $('openSettings').onclick = () => { void fillSources(); void fillOutputs(); $<HTMLDialogElement>('settings').showModal(); };
 
 // ---------- keyboard ----------
@@ -479,6 +602,14 @@ addEventListener('keydown', e => {
   if (actions[e.key]) { e.preventDefault(); whenDrawn(actions[e.key]); }
 });
 addEventListener('beforeunload', e => { if (history.canUndo) e.preventDefault(); });
+
+// ---------- installed app ----------
+type InstallPrompt = Event & { prompt(): Promise<void> };
+let installPrompt: InstallPrompt | null = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e as InstallPrompt; $('install').hidden = false; });
+addEventListener('appinstalled', () => { $('install').hidden = true; });
+$('install').onclick = () => { void installPrompt?.prompt(); installPrompt = null; $('install').hidden = true; };
+if (import.meta.env.PROD) navigator.serviceWorker?.register('./sw.js').catch(e => console.warn('Offline use is not available', e));
 
 // ---------- start ----------
 api.error.on(e => { console.error(e); toast(`Something went wrong: ${e.message}`); });

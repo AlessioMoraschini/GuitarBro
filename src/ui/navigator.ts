@@ -1,10 +1,10 @@
 import type * as alphaTab from '@coderline/alphatab';
 import { $, el, press } from './dom';
 
-const ROW = 28, HEAD = 22, CELL = 26;
+const ROW = 22, HEAD = 18, CELL = 20;
 type Track = alphaTab.model.Track;
 
-const PALETTE = ['#ff7a3d', '#6fb3d9', '#79c48a', '#d9b45b', '#b583d6', '#d97a92', '#5fc4b8', '#9aa7e0'];
+const PALETTE = ['#c9804f', '#5f93b5', '#6a9f78', '#b39a55', '#9072ab', '#b06a7d', '#559c94', '#7d88b8'];
 
 export interface NavigatorHandlers {
   select(track: number, bar: number | null): void;
@@ -79,29 +79,27 @@ export class Navigator {
     canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
     const g = canvas.getContext('2d')!;
     g.scale(dpr, dpr);
-    g.font = '11px "Segoe UI", sans-serif';
+    g.font = '10px "Segoe UI", sans-serif';
     g.textBaseline = 'middle';
     score.masterBars.forEach((m, i) => {
-      g.fillStyle = m.section ? '#ff7a3d' : '#b3a697';
+      g.fillStyle = m.section ? '#e08a4a' : '#7f838a';
       if (m.section) g.fillRect(i * CELL, 0, 2, HEAD);
-      if (i % 4 === 0 || m.section) g.fillText(String(i + 1), i * CELL + 5, HEAD / 2);
+      if (i % 4 === 0 || m.section) g.fillText(String(i + 1), i * CELL + 4, HEAD / 2);
     });
     score.tracks.forEach((t, r) => {
       const color = this.color(t);
       const y = HEAD + r * ROW;
-      if (r === this.track) { g.fillStyle = '#3a2c21'; g.fillRect(0, y, w, ROW); }
+      if (r === this.track) { g.fillStyle = '#2b2e33'; g.fillRect(0, y, w, ROW); }
       for (let i = 0; i < score.masterBars.length; i++) {
         const filled = t.staves.some(s => s.bars[i] && !s.bars[i].isRestOnly);
-        g.globalAlpha = filled ? 1 : 0.16;
-        g.fillStyle = filled ? color : '#f1e9df';
-        g.beginPath();
-        g.roundRect(i * CELL + 2, y + 4, CELL - 4, ROW - 8, 3);
-        g.fill();
+        g.globalAlpha = filled ? 0.8 : 0.09;
+        g.fillStyle = filled ? color : '#ffffff';
+        g.fillRect(i * CELL + 1, y + 3, CELL - 2, ROW - 6);
       }
       g.globalAlpha = 1;
     });
-    g.strokeStyle = '#f1e9df'; g.lineWidth = 2;
-    g.strokeRect(this.bar * CELL + 1, HEAD + this.track * ROW + 2, CELL - 2, ROW - 4);
-    if (this.playing >= 0) { g.fillStyle = 'rgba(255,122,61,.35)'; g.fillRect(this.playing * CELL, 0, CELL, h); }
+    g.strokeStyle = '#e6e7e9'; g.lineWidth = 1;
+    g.strokeRect(this.bar * CELL + 0.5, HEAD + this.track * ROW + 1.5, CELL - 1, ROW - 3);
+    if (this.playing >= 0) { g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(this.playing * CELL, 0, CELL, h); }
   }
 }

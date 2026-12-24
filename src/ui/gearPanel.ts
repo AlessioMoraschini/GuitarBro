@@ -25,6 +25,7 @@ export function renderGear(trackName: string, fx: GearFx | null, trackIndex: num
     panel.append(el('p', {}, fromFile ? 'This file format does not expose its effects. Save it as .gp from Guitar Pro 7 or 8 to see them.' : 'No effects: this tab was not loaded from a .gp file.'));
     return;
   }
+  if (!fx.tracks[trackIndex]) panel.append(el('p', {}, 'No effects: this track was added here.'));
   for (const s of fx.tracks[trackIndex] ?? []) {
     panel.append(el('h3', {}, s.name || 'Sound'), ...(s.effects.length ? s.effects.map(pedal) : [el('p', {}, 'No effects')]));
   }

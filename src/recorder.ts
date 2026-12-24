@@ -15,6 +15,7 @@ export interface TakeResult { edit: Edit | null; notes: number; dropped: number 
 export interface LiveNote { string: number; fret: number; start: number; end: number }
 
 const STRUM_MS = 45;
+const RECENT = 200;
 
 /** One take: collects input while the player runs, then turns it into a single undoable edit. */
 export class Recorder {
@@ -38,19 +39,18 @@ export class Recorder {
   level() { return this.session.level(); }
   close() { this.session.close(); }
 
-  private ticks(fromMs?: number): TickNote[] {
-    return this.timeline.ready ? this.timeline.toTicks(this.session.notes(fromMs), this.options.latency) : [];
+  private ticks(fromMs?: number, recent?: number): TickNote[] {
+    return this.timeline.ready ? this.timeline.toTicks(this.session.notes(fromMs), this.options.latency, recent) : [];
   }
 
+  /** Song position right now, or null while the count-in runs. */
+  now(): number | null { return this.timeline.ready ? this.timeline.mapper(0, RECENT)(performance.now()) : null; }
+
   /** What has been heard lately, for the live strip. */
-  live(): { now: number; notes: LiveNote[] } {
-    if (!this.timeline.ready) return { now: 0, notes: [] };
-    const notes = this.ticks(performance.now() - 8000);
+  live(): LiveNote[] {
+    const notes = this.ticks(performance.now() - 8000, RECENT);
     const frets = assignFrets(notes.map(n => [n.pitch]), openStrings(this.staff));
-    return {
-      now: this.timeline.mapper(0)(performance.now()),
-      notes: notes.flatMap((n, i) => frets[i].map(f => ({ string: f.string, fret: f.fret, start: n.start, end: n.end }))),
-    };
+    return notes.flatMap((n, i) => frets[i].map(f => ({ string: f.string, fret: f.fret, start: n.start, end: n.end })));
   }
 
   /** @param passes the bars as the player ran through them, repeats unrolled */

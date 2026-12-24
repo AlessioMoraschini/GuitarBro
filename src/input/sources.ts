@@ -7,7 +7,24 @@ export interface SourceInfo { id: string; kind: 'midi' | 'audio'; label: string 
 export interface InputSession {
   notes(fromMs?: number): NoteEvent[];
   level(): number; // 0..1
+  /** The latest signal in words, or null when nothing arrives. */
+  describe(): string | null;
   close(): void;
+}
+
+const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+export const pitchName = (p: number) => `${NAMES[p % 12]}${Math.floor(p / 12) - 1}`;
+
+export type Access = 'on' | 'ask' | 'blocked' | 'unsupported';
+const permission = async (name: string): Promise<Access> => {
+  const state = await navigator.permissions?.query({ name: name as PermissionName }).then(p => p.state, () => 'prompt');
+  return state === 'granted' ? 'on' : state === 'denied' ? 'blocked' : 'ask';
+};
+/** Whether each kind of input may be used right now; the two are independent. */
+export async function inputAccess(): Promise<{ midi: Access; audio: Access }> {
+  const midi = !navigator.requestMIDIAccess ? 'unsupported' : midiAccess ? 'on' : await permission('midi');
+  const audio = !navigator.mediaDevices?.getUserMedia ? 'unsupported' : await permission('microphone');
+  return { midi: midi === 'on' && !midiAccess ? 'ask' : midi, audio };
 }
 
 let midiAccess: MIDIAccess | null = null;
@@ -92,6 +109,10 @@ async function openMidi(id: string, expression: boolean, transpose: number): Pro
         return { ...n, offMs, curve };
       });
     },
+    describe: () => {
+      const n = all[all.length - 1];
+      return n && performance.now() - lastHit < 1500 ? `${pitchName(n.pitch)}, velocity ${n.velocity}` : null;
+    },
     level: () => Math.max(0, lastVelocity * (1 - (performance.now() - lastHit) / 400)),
     close: () => input.removeEventListener('midimessage', onMessage),
   };
@@ -157,6 +178,11 @@ async function openAudio(deviceId: string, options: AnalysisOptions): Promise<In
   await context.resume();
   return {
     notes: fromMs => (Number.isFinite(startMs) ? analyzer.notes(startMs, fromMs) : []),
+    describe: () => {
+      const db = Math.round(20 * Math.log10(analyzer.level + 1e-6));
+      if (db < options.gateDb) return null;
+      return `${db} dB${db > -3 ? ', too loud' : ''}${analyzer.pitch === null ? '' : `, ${pitchName(analyzer.pitch)}`}`;
+    },
     level: () => Math.min(1, Math.max(0, 1 + (20 * Math.log10(analyzer.level + 1e-6)) / 60)),
     close: () => {
       node.port.onmessage = null;

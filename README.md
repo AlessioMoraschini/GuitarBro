@@ -3,6 +3,8 @@
 A light, open tablature editor that **writes the tab while you play**, from a MIDI instrument or straight from your guitar.
 It runs in the browser, uses one runtime dependency ([alphaTab](https://alphatab.net)), and nothing you open or record leaves your computer.
 
+**[Open GuitarBro](https://alessiomoraschini.github.io/GuitarBro/)** in Chrome or Edge. Press **Install app** to keep it as a desktop app that also works offline.
+
 > Early demo. Expect rough edges.
 
 ## What it does
@@ -13,22 +15,16 @@ It runs in the browser, uses one runtime dependency ([alphaTab](https://alphatab
   - rhythm quantized to 1/8, 1/16, 1/32 or 1/64
   - dynamics fixed (ppp to fff) or detected, with adjustable sensitivity
   - fingering chosen to keep the hand still; every take is a single undo step
+- Adds tracks: guitars from standard to drop C, 7-string, acoustic and bass
 - Basic editing: frets, lengths, dots, dynamics, hammer-on, bend, vibrato, palm mute, let ring, dead notes. Bars always stay complete
 - Track and bar navigator with mute, solo and volume
 - Shows the amp and pedal chain stored in Guitar Pro 7 and 8 files
 
 Experimental: chords from audio, bend and vibrato detection.
 
-## Run it
+## Record your first take
 
-Needs [Node.js](https://nodejs.org) 22.12 or later and Chrome or Edge.
-
-```sh
-npm install
-npm run dev
-```
-
-Open **Settings**, allow MIDI or audio input, choose the source, select a track and a bar, then press **Rec**.
+Open **Settings**, allow MIDI or audio input, choose the source and press **Test input** to check the signal. Then select a track and a bar, then press the red button.
 If notes land late, raise the latency compensation. Use headphones when recording through a microphone.
 
 | Key | Action |
@@ -52,7 +48,11 @@ If notes land late, raise the latency compensation. Use headphones when recordin
 
 ## Development
 
+Needs [Node.js](https://nodejs.org) 22.12 or later. Every push to `main` is tested and published to GitHub Pages.
+
 ```sh
+npm install
+npm run dev
 npm test                    # unit tests
 npm run build && npm run e2e   # drives a real headless Chrome (Node 22.18+)
 ```
