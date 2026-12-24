@@ -244,12 +244,15 @@ const scenarios = {
     await until('navigator.serviceWorker.ready.then(r => !!r.active)');
     const { result } = await send('Page.getInstallabilityErrors');
     assert(!result.installabilityErrors.length, JSON.stringify(result.installabilityErrors));
-    await sleep(500); await send('Network.enable'); await send('Page.reload'); await until('window.guitarBro?.idle()');
+    await sleep(500); await send('Network.enable');
+    // the old page keeps answering until the new one is in place
+    const reload = async ready => { await js('window.old = true'); await send('Page.reload'); await until(`!window.old && ${ready}`); };
+    await reload('window.guitarBro?.idle()');
     await js('navigator.serviceWorker.controller || Promise.reject(new Error("page not controlled"))' + '&& true');
     const cached = await js(`(async () => { const c = await caches.open((await caches.keys())[0]); return (await c.keys()).map(r => new URL(r.url).pathname); })()`);
     assert(cached.some(p => p.endsWith('.sf2')) && cached.some(p => p.includes('worklet')), `cached ${cached}`);
     await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
-    await send('Page.reload'); await sleep(500); await until('window.guitarBro?.api.isReadyForPlayback && guitarBro.api.boundsLookup');
+    await reload('window.guitarBro?.api.isReadyForPlayback && guitarBro.api.boundsLookup');
   }),
 
   scales: () => browser('scales of a selection, live notes on neck and keyboard', {}, FAKE_MIDI + SPEAKER, async ({ js, until, idle, shot, send, key }) => {
