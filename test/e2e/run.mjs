@@ -1,5 +1,5 @@
 // End-to-end checks in a real headless Chrome, driven over CDP without extra packages.
-// Usage: npm run build && npm run e2e [-- scenario ...] ; CHROME=path, SHOTS=dir, GP_FILE=path are optional.
+// Usage: npm run build && npm run e2e [-- scenario ...] ; CHROME=path, SHOTS=dir, GP_FILE=path, APP_URL=running app are optional.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -19,7 +19,7 @@ const server = createServer((q, r) => {
   } catch { r.writeHead(404).end(); }
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
-const URL_ = `http://127.0.0.1:${server.address().port}/`;
+const URL_ = process.env.APP_URL ?? `http://127.0.0.1:${server.address().port}/`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const assert = (ok, message) => { if (!ok) throw new Error(message); };
 
@@ -138,6 +138,28 @@ const scenarios = {
     assert(got === '60/4 62/8 64/8 65/2', `wrote ${got}`);
     assert((await js('notes(0,2,3).map(n => n.dynamics)')).every(d => d === 7), 'fixed dynamics');
     return got;
+  }),
+
+  ending: () => browser('take that runs to the end of the song', {}, FAKE_MIDI + PERFORM, async ({ js, until, idle }) => {
+    await js('document.getElementById("enableMidi").click()'); await until('document.querySelector("#source option[value=\'midi:k1\']")');
+    await js('pick("source","midi:k1"); bar(6)');
+    await js('document.getElementById("record").click()');
+    await js('perform(6 * 3840, [[0,.9,60,90],[1,.9,62,90],[4,1.9,64,90]])');
+    await until('!document.body.classList.contains("recording")'); await idle();
+    const got = await js('tab(0,6,8)');
+    assert(got[0].startsWith('60/4 62/4 r/') && got[1].startsWith('64/2 r/'), `wrote ${JSON.stringify(got)}`);
+    assert(await js('!guitarBro.api.score.tracks[0].playbackInfo.isMute && document.getElementById("live").hidden'), 'recording state left behind');
+    return got.join(' | ');
+  }),
+
+  output: () => browser('output device', {}, '', async ({ js, until }) => {
+    await js('document.getElementById("enableAudio").click()'); await sleep(500);
+    await js('document.getElementById("openSettings").click()'); await sleep(1000);
+    const options = await js('[...document.getElementById("output").options].map(o => [o.value, o.text])');
+    if (options.length < 2) return 'only the default output here, NOT TESTED';
+    await js(`pick('output', ${JSON.stringify(options.at(-1)[0])})`);
+    await until(`guitarBro.api.getOutputDevice().then(d => d?.deviceId === ${JSON.stringify(options.at(-1)[0])})`, 5000);
+    return options.map(o => o[1]).join(', ');
   }),
 
   audio: () => {
