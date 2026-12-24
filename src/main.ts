@@ -8,11 +8,12 @@ import { prefs, setPref } from './preferences';
 import { Recorder } from './recorder';
 import * as edit from './score/editing';
 import { readGearFx, type GearFx } from './score/gearFx';
-import { DEMO_TEX, INSTRUMENTS, newScoreTex } from './score/templates';
+import { DEMO_TEX, INSTRUMENTS, instrumentStrings, newScoreTex } from './score/templates';
 import { $, el, press, toast } from './ui/dom';
 import { renderGear } from './ui/gearPanel';
 import { drawLive } from './ui/liveStrip';
 import { Navigator } from './ui/navigator';
+import { NeckPanel } from './ui/neckPanel';
 import './ui/style.css';
 
 const { StaveProfile } = alphaTab;
@@ -38,10 +39,18 @@ let cursor: { beat: alphaTab.model.Beat; string: number } | null = null;
 let value = { duration: 4, dots: 0 };
 let recorder: Recorder | null = null;
 let preparing = false;
+let range: { from: number; to: number; bars: [number, number] } | null = null;
+let test: InputSession | null = null;
 let counting: CountIn | null = null;
 let mutedForTake = false;
 let midiStale = false;
 let midiTimer = 0;
+
+const neck = new NeckPanel();
+let listener: InputSession | null = null;
+let listenerKey = '';
+let sourceReady = false;
+let shownBar: number | null = null;
 
 const track = () => api.score?.tracks[trackIndex] ?? null;
 const staff = () => track()?.staves[0] ?? null;
@@ -60,6 +69,7 @@ function openScore(score: alphaTab.model.Score, name: string, fx: GearFx | null,
   cancelCount();
   api.stop();
   history.clear();
+  range = null;
   gear = fx; fromFile = isFile; fileName = name;
   trackIndex = 0;
   waiting.length = 0;
@@ -78,6 +88,7 @@ function selectTrack(index: number, bar: number, render = true) {
   setCursor(beat, cursor?.string ?? s.tuning.length);
   if (changed && render) draw(() => api.renderTracks([score.tracks[index]]));
   renderGear(score.tracks[index].name, gear, index, fromFile);
+  updateScales();
   $('scroll').scrollLeft = 0;
 }
 
@@ -115,6 +126,7 @@ function refresh() {
   trackIndex = Math.min(trackIndex, score.tracks.length - 1);
   draw(() => api.renderTracks([score.tracks[trackIndex]]));
   if ($('tracks').children.length !== score.tracks.length) navigator_.load(score); else navigator_.draw();
+  updateScales();
   updateButtons();
   midiStale = true;
   clearTimeout(midiTimer);
@@ -237,6 +249,7 @@ function updateButtons() {
   toolButtons.forEach((b, i) => { press(b, !!note && TOOLS[i][3](note)); b.disabled = busy; });
   press($('dot'), value.dots > 0);
   if (cursor) $<HTMLSelectElement>('beatDynamics').value = String(cursor.beat.dynamics);
+  void updateListener();
 }
 
 // ---------- transport ----------
@@ -252,9 +265,13 @@ function applyClicks() {
   api.metronomeVolume = prefs.metronome ? 1 : 0;
   press($('metronome'), prefs.metronome);
   press($('countIn'), prefs.countIn);
+  press($('loop'), prefs.loop);
+  if (!recorder) api.isLooping = prefs.loop;
 }
 const toggleMetronome = () => { setPref('metronome', !prefs.metronome); applyClicks(); };
 $('metronome').onclick = toggleMetronome;
+const toggleLoop = () => { setPref('loop', !prefs.loop); applyClicks(); };
+$('loop').onclick = toggleLoop;
 $('countIn').onclick = () => { setPref('countIn', !prefs.countIn); applyClicks(); };
 
 /** The first start loads the synth's audio module, which takes long enough to miss a downbeat. */
@@ -333,8 +350,9 @@ async function startRecording() {
     syncMidi();
     const opened = await Recorder.open(s, {
       source: prefs.source, grid: prefs.grid, dynamics: prefs.dynamics === 'auto' ? null : Number(prefs.dynamics), sensitivity: prefs.sensitivity,
-      latency: prefs.latency, polyphony: prefs.polyphony, expression: prefs.expression, gate: prefs.gate, transpose: prefs.transpose,
+      latency: prefs.latency, polyphony: prefs.polyphony, expression: prefs.expression, gate: prefs.gate, transpose: prefs.transpose, monitor: monitorOptions(),
     });
+    api.clearPlaybackRangeHighlight();
     api.playbackRange = null;
     api.isLooping = false;
     seek(cursor?.beat.voice.bar.index ?? 0);
@@ -360,6 +378,7 @@ function leaveRecording() {
   const t = track();
   if (mutedForTake && t) api.changeTrackMute([t], false);
   mutedForTake = false;
+  api.isLooping = prefs.loop;
   document.body.classList.remove('recording');
   $('live').hidden = true;
   setLevel('meter', 0);
@@ -398,11 +417,12 @@ api.playerPositionChanged.on(e => {
   if (!m) return;
   $('position').textContent = `${m.masterBar.index + 1} / ${api.score!.masterBars.length}`;
   navigator_.playhead(m.masterBar.index);
+  if (isPlaying()) showBar(m.masterBar.index);
 });
 api.playerStateChanged.on(e => {
   const playing = e.state === alphaTab.synth.PlayerState.Playing;
   $('play').querySelector('use')!.setAttribute('href', playing ? '#i-pause' : '#i-play');
-  if (!playing) { if (recorder && !preparing) stopRecording(); syncMidi(); }
+  if (!playing) { showBar(null); if (recorder && !preparing) stopRecording(); syncMidi(); }
 });
 
 // ---------- files ----------
@@ -517,6 +537,9 @@ async function fillSources() {
     if (!sources.some(s => s.id === prefs.source)) select.prepend(new Option(prefs.source ? 'Saved source not connected' : 'Choose a source', prefs.source));
     select.value = prefs.source;
   }
+  monitorBox.checked = prefs[monitorKey()];
+  sourceReady = access[isAudioSource() ? 'audio' : 'midi'] === 'on' && sources.some(s => s.id === prefs.source);
+  void updateListener();
 }
 for (const id of ['source', 'defaultSource']) $<HTMLSelectElement>(id).onchange = e => { setPref('source', (e.target as HTMLSelectElement).value); stopTest(); void fillSources(); };
 onSourcesChanged(() => void fillSources());
@@ -538,8 +561,113 @@ outputSelect.onchange = () => {
 const allow = (id: string, ask: () => Promise<void>) => { $(id).onclick = () => ask().then(fillSources).catch((e: Error) => toast(`Access was not granted: ${e.message}`)); };
 allow('enableMidi', enableMidi);
 allow('enableAudio', enableAudio);
+// ---------- hearing yourself ----------
+const isAudioSource = () => prefs.source.startsWith('audio:');
+const monitorKey = () => (isAudioSource() ? 'monitorAudio' : 'monitorMidi');
+const monitorVolume = () => (prefs[monitorKey()] ? prefs.monitorVolume / 100 : 0);
+const monitorOptions = (program = track()?.playbackInfo.program ?? 29) => ({ program, output: prefs.output, volume: monitorVolume() });
+/** Takes effect at once, on whatever is listening. */
+function applyMonitor() {
+  recorder?.setMonitorVolume(monitorVolume());
+  listener?.setMonitorVolume(monitorVolume());
+}
+const monitorBox = $<HTMLInputElement>('monitor');
+monitorBox.onchange = () => {
+  setPref(monitorKey(), monitorBox.checked);
+  if (monitorBox.checked && isAudioSource()) toast('Use headphones: a microphone near the speakers will whistle. If your audio interface already lets you hear yourself, leave this off.');
+  applyMonitor();
+};
+bind('monitorVolume', () => String(prefs.monitorVolume), v => setPref('monitorVolume', Number(v)), applyMonitor);
+
+// ---------- scales and live notes ----------
+/** The strings under the player's fingers: the track's own, or those of another instrument. */
+function myInstrument(): { open: number[]; program?: number } {
+  const s = staff(), key = prefs.neckInstrument;
+  if (key in INSTRUMENTS) return { open: instrumentStrings(key), program: INSTRUMENTS[key].program };
+  return { open: s && edit.isWritable(s) ? edit.openStrings(s) : instrumentStrings('guitar') };
+}
+const musicStaves = () => (prefs.scaleFrom === 'all' ? api.score!.tracks : [track()!]).flatMap(t => t.staves).filter(s => !s.isPercussion);
+
+/** Pitches of the bar being played, so the notes to aim for change with the music. */
+function showBar(bar: number | null) {
+  if (!prefs.neckOpen || bar === shownBar) return;
+  shownBar = bar;
+  neck.setBar(bar === null || !api.score ? null : new Set(musicStaves().flatMap(s => s.bars[bar].voices).flatMap(v => v.beats).flatMap(b => b.notes).filter(n => !n.isDead).map(n => n.realValue % 12)));
+}
+
+/** Notes of the dragged range, or of the whole song, on this track or on all of them. */
+function updateScales() {
+  const s = staff();
+  if (!prefs.neckOpen || !s) return;
+  const within = (b: alphaTab.model.Beat) => !range || (b.absoluteDisplayStart >= range.from && b.absoluteDisplayStart <= range.to);
+  const notes = musicStaves().flatMap(x => x.bars).flatMap(b => b.voices).flatMap(v => v.beats).filter(within)
+    .sort((a, b) => a.absoluteDisplayStart - b.absoluteDisplayStart).flatMap(b => b.notes.filter(n => !n.isDead).map(n => ({ pitch: n.realValue, ticks: b.playbackDuration })));
+  const where = !range ? 'whole song, or drag a part' : range.bars[0] === range.bars[1] ? `part of bar ${range.bars[0]}` : `bars ${range.bars[0]} to ${range.bars[1]}`;
+  neck.setMusic(notes, where, myInstrument().open);
+}
+api.playbackRangeHighlightChanged.on(({ startBeat: a, endBeat: b }) => {
+  if (!a || !b) range = null;
+  else {
+    const [first, last] = a.absoluteDisplayStart <= b.absoluteDisplayStart ? [a, b] : [b, a];
+    // a plain click is not a selection
+    range = first === last ? null : { from: first.absoluteDisplayStart, to: last.absoluteDisplayStart, bars: [first.voice.bar.index + 1, last.voice.bar.index + 1] };
+  }
+  updateScales();
+});
+
+/** While the panel is open the source stays on, except when a take or a test is using it. */
+async function updateListener() {
+  const s = staff();
+  const wanted = prefs.neckOpen && !recorder && !preparing && !test && prefs.source && s;
+  const { open, program } = myInstrument();
+  const monitor = monitorOptions(program);
+  const key = wanted ? JSON.stringify([prefs.source, prefs.gate, prefs.transpose, prefs.polyphony, monitor.program, monitor.output, open, sourceReady]) : '';
+  if (key === listenerKey) return;
+  listenerKey = key;
+  listener?.close();
+  listener = null;
+  const status = $('listening');
+  status.textContent = prefs.source ? '' : 'Choose a source to see your notes';
+  if (!wanted) return;
+  // never pop up a permission question just because the panel is open
+  if ((await inputAccess())[isAudioSource() ? 'audio' : 'midi'] !== 'on') { status.textContent = 'Allow the source in Settings to see your notes'; return; }
+  try {
+    const session = await openSource(prefs.source, { polyphony: prefs.polyphony, gateDb: prefs.gate, expression: false, lowestPitch: open[0], highestPitch: open[open.length - 1] + 24, rolling: true }, prefs.transpose, monitor);
+    if (listenerKey !== key) return session.close();
+    listener = session;
+    status.textContent = 'Listening';
+  } catch (e) { if (listenerKey === key) status.textContent = `Not listening: ${(e as Error).message}`; }
+}
+function watch() {
+  if (!prefs.neckOpen) return;
+  neck.setLive((recorder ?? listener)?.sounding() ?? []);
+  if (!recorder) setLevel('meter', listener?.level() ?? 0);
+  requestAnimationFrame(watch);
+}
+function showNeck(open: boolean) {
+  const was = !$('neck').hidden;
+  setPref('neckOpen', open);
+  $('neck').hidden = !open;
+  press($('neckToggle'), open);
+  if (open && !was) requestAnimationFrame(watch);
+  if (!open) setLevel('meter', 0);
+  updateScales();
+  void updateListener();
+}
+$('neckToggle').onclick = () => showNeck(!prefs.neckOpen);
+$('neckInstrument').append(new Option("Track's neck", 'track'), new Option('Keyboard', 'keyboard'), ...Object.entries(INSTRUMENTS).map(([k, i]) => new Option(i.label, k)));
+bind('neckInstrument', () => prefs.neckInstrument, v => setPref('neckInstrument', v), () => {
+  neck.view = prefs.neckInstrument === 'keyboard' ? 'keyboard' : 'neck';
+  $('neckSide').hidden = neck.view === 'keyboard';
+  updateScales();
+  void updateListener();
+});
+bind('neckSide', () => prefs.neckSide, v => setPref('neckSide', v as 'player' | 'tab'), () => { neck.lowOnTop = prefs.neckSide === 'player'; neck.draw(); });
+bind('scaleFrom', () => prefs.scaleFrom, v => setPref('scaleFrom', v as 'all' | 'track'), () => { shownBar = -1; updateScales(); });
+bind('neckLabels', () => prefs.neckLabels, v => setPref('neckLabels', v as 'names' | 'degrees'), () => { neck.labels = prefs.neckLabels; neck.draw(); });
+for (const id of ['gate', 'transpose', 'polyphony', 'output']) $(id).addEventListener('change', () => void updateListener());
+
 // ---------- device test ----------
-let test: InputSession | null = null;
 function stopTest() {
   test?.close();
   test = null;
@@ -547,6 +675,7 @@ function stopTest() {
   $('testText').textContent = '';
   $('testGate').hidden = true;
   setLevel('testMeter', 0);
+  void updateListener();
 }
 $('testGate').hidden = true;
 $('testInput').onclick = async () => {
@@ -557,6 +686,7 @@ $('testInput').onclick = async () => {
     const session = await openSource(source, { polyphony: 'mono', gateDb: prefs.gate, expression: false, lowestPitch: 28, highestPitch: 88 }, prefs.transpose);
     if (test || source !== prefs.source || !$<HTMLDialogElement>('settings').open) return session.close();
     test = session;
+    void updateListener();
     $('testInput').textContent = 'Stop test';
     const audio = source.startsWith('audio:');
     $('testGate').hidden = !audio;
@@ -581,6 +711,9 @@ addEventListener('keydown', e => {
   if (target.matches('input:not([type=range],[type=checkbox]), select') || document.querySelector('dialog[open]')) return;
   if (e.code === 'Space') { e.preventDefault(); return togglePlay(); }
   if (e.key.toLowerCase() === 'm' && !e.ctrlKey) return toggleMetronome();
+  if (e.key.toLowerCase() === 'l' && !e.ctrlKey) return toggleLoop();
+  if (e.key.toLowerCase() === 'h' && !e.ctrlKey) return monitorBox.click();
+  if (e.key.toLowerCase() === 'n' && !e.ctrlKey) return showNeck(!prefs.neckOpen);
   if (e.key.toLowerCase() === 'r' && !e.ctrlKey) return $('record').click();
   if (recorder || preparing) return;
   if (e.ctrlKey || e.metaKey) {
@@ -617,6 +750,7 @@ api.playerReady.on(() => { applyClicks(); applySpeed(); api.masterVolume = prefs
 applyClicks();
 openScore(alphaTab.importer.ScoreLoader.loadAlphaTex(DEMO_TEX, api.settings), 'Bro, Press Record', null, false);
 void fillSources();
+showNeck(prefs.neckOpen);
 // reconnect silently when permission was already granted
 navigator.permissions?.query({ name: 'midi' as PermissionName }).then(p => { if (p.state === 'granted') void enableMidi(); }).catch(() => {});
-Object.assign(window, { guitarBro: { api, history, idle: () => !drawing && !waiting.length } }); // handy in the console and for end-to-end tests
+Object.assign(window, { guitarBro: { api, history, idle: () => !drawing && !waiting.length, sounding: () => (recorder ?? listener)?.sounding() ?? null } }); // handy in the console and for end-to-end tests

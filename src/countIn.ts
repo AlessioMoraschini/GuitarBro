@@ -1,3 +1,5 @@
+import { routeTo } from './input/monitor';
+
 /**
  * One bar of clicks before the player starts. alphaTab has its own, but it moves the cursor while
  * counting and never recovers when interrupted, so the player is started here, right on the downbeat.
@@ -8,8 +10,7 @@ let context: AudioContext | null = null;
 
 async function openContext(output: string) {
   context ??= new AudioContext({ latencyHint: 'interactive' });
-  const target = context as AudioContext & { sinkId?: string; setSinkId?(id: string): Promise<void> };
-  if (target.setSinkId && (target.sinkId ?? '') !== output) await target.setSinkId(output).catch(() => {});
+  await routeTo(context, output);
   await context.resume();
   return context;
 }

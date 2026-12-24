@@ -3,7 +3,7 @@ import type { CurvePoint, NoteEvent } from './types';
 /** Analysis runs at half the usual device rate: plenty for a guitar, four times cheaper. */
 export const HOP = 256;
 export type Polyphony = 'auto' | 'mono' | 'chords';
-export interface AnalysisOptions { polyphony: Polyphony; gateDb: number; expression: boolean; lowestPitch: number; highestPitch: number }
+export interface AnalysisOptions { polyphony: Polyphony; gateDb: number; expression: boolean; lowestPitch: number; highestPitch: number; rolling?: boolean }
 interface Frame { rms: number; attack: number; pitch: number; clarity: number }
 
 const toMidi = (hz: number) => 69 + 12 * Math.log2(hz / 440);
@@ -151,7 +151,32 @@ export class TakeAnalyzer {
   }
   get durationMs() { return (this.length / this.rate) * 1000; }
 
+  /** Pitches sounding right now. */
+  sounding(): number[] {
+    if (this.level < 10 ** (this.options.gateDb / 20)) return [];
+    const single = this.pitch;
+    if (this.options.polyphony === 'mono') return single === null ? [] : [single];
+    const block = this.frames.length >> 2; // a chord changes slower than the screen
+    if (block !== this.heardAt) {
+      this.heardAt = block;
+      this.heard = detectChord(this.pcm.subarray(Math.max(0, this.length - Math.round(this.rate * 0.25)), this.length), this.rate, this.options.lowestPitch, this.options.highestPitch);
+    }
+    const chord = this.heard;
+    return single !== null && (chord.length < 2 || single >= chord[0]) ? [single] : chord;
+  }
+  private heard: number[] = [];
+  private heardAt = -1;
+
+  /** `rolling` keeps only the last seconds, for listening without recording. */
+  private forget() {
+    const drop = Math.floor((this.length - this.rate * 2) / HOP) * HOP;
+    this.pcm.copyWithin(0, drop, this.length);
+    this.length -= drop;
+    this.frames.splice(0, drop / HOP);
+  }
+
   push(chunk: Float32Array) {
+    if (this.options.rolling && this.length > this.rate * 10) this.forget();
     if (this.length + chunk.length > this.pcm.length) {
       const grown = new Float32Array(this.pcm.length * 2);
       grown.set(this.pcm);

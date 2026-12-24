@@ -84,6 +84,13 @@ const FAKE_MIDI = `(() => { const input = new EventTarget(); Object.assign(input
   navigator.requestMIDIAccess = async () => ({ inputs: new Map([['k1', input]]) });
   window.midi = (...data) => { const e = new Event('midimessage'); Object.defineProperty(e, 'data', { value: data }); Object.defineProperty(e, 'timeStamp', { value: performance.now() }); input.dispatchEvent(e); }; })();`;
 
+/** Taps whatever reaches the speakers. */
+const SPEAKER = `(() => { const taps = new Map(), connect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (to, ...rest) {
+    if (to === this.context.destination) { let tap = taps.get(this.context); if (!tap) taps.set(this.context, tap = new AnalyserNode(this.context, { fftSize: 512 })); connect.call(this, tap); }
+    return connect.call(this, to, ...rest); };
+  window.speaker = () => Math.max(0, ...[...taps].filter(([c]) => c.state === 'running').map(([, t]) => { const d = new Float32Array(512); t.getFloatTimeDomainData(d); return Math.sqrt(d.reduce((s, v) => s + v * v, 0) / 512); })); })();`;
+
 /** Plays [beat, length, pitch, velocity] against the real playback position. */
 const PERFORM = `window.perform = (firstTick, notes) => new Promise(done => { let base = null;
   guitarBro.api.playerPositionChanged.on(e => { if (base !== null || e.isSeek || e.currentTick <= firstTick) return;
@@ -241,6 +248,84 @@ const scenarios = {
     assert(cached.some(p => p.endsWith('.sf2')) && cached.some(p => p.includes('worklet')), `cached ${cached}`);
     await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
     await send('Page.reload'); await sleep(500); await until('window.guitarBro?.api.isReadyForPlayback && guitarBro.api.boundsLookup');
+  }),
+
+  scales: () => browser('scales of a selection, live notes on neck and keyboard', {}, FAKE_MIDI + SPEAKER, async ({ js, until, idle, shot }) => {
+    await js('document.getElementById("enableMidi").click()'); await until('document.querySelector("#source option[value=\'midi:k1\']")');
+    await js('pick("source","midi:k1"); document.getElementById("neckToggle").click()'); await until('document.getElementById("listening").textContent === "Listening"');
+    const from = () => js('document.getElementById("neckFrom").textContent');
+    const top = () => js('document.querySelector(".scale").textContent');
+    assert((await from()).includes('whole song'), await from());
+    const whole = await top(); assert(whole.startsWith('E minor'), `song scale: ${whole}`);
+    await js('pick("scaleFrom", "track")');
+    // drag over the first bar of the bass, E and G only
+    await js('document.querySelectorAll(".track")[2].querySelector(".name").click()'); await idle(); await sleep(600);
+    await js(`(() => { const a = guitarBro.api, beats = a.score.tracks[2].staves[0].bars[0].voices[0].beats, r = document.getElementById('score').getBoundingClientRect();
+      const at = b => { const x = a.boundsLookup.findBeats(b).at(-1); return { clientX: r.left + x.onNotesX, clientY: r.top + x.barBounds.visualBounds.y + 10, bubbles: true, button: 0, buttons: 1 }; };
+      const p = at(beats[0]), q = at(beats.at(-1)), hit = o => document.elementFromPoint(o.clientX, o.clientY);
+      hit(p).dispatchEvent(new MouseEvent('mousedown', p)); hit(q).dispatchEvent(new MouseEvent('mousemove', q)); hit(q).dispatchEvent(new MouseEvent('mouseup', q)); })()`);
+    await sleep(300);
+    assert((await from()).includes('part of bar 1'), `selection: ${await from()}`);
+    assert((await top()).startsWith('E minor'), `scale: ${await top()}`);
+    await js('midi(0x90, 45, 100); midi(0x90, 52, 100)'); await sleep(200);
+    assert(JSON.stringify(await js('guitarBro.sounding()')) === '[45,52]', 'live notes');
+    assert(await js('document.getElementById("neckCanvas").getBoundingClientRect().bottom <= document.getElementById("neck").getBoundingClientRect().bottom + 1'), 'neck is cut off');
+    await shot('neck'); await js('pick("neckInstrument", "keyboard"); pick("neckLabels", "degrees")'); await sleep(150); await shot('keyboard');
+    await js('midi(0x80, 45, 0); midi(0x80, 52, 0)'); await sleep(100);
+    assert(!(await js('guitarBro.sounding()')).length, 'released notes');
+    await js('document.getElementById("neckToggle").click()'); await sleep(200);
+    assert(await js('guitarBro.sounding()') === null, 'must stop listening when closed');
+    return `whole song: ${whole}; bass bar 1: ${await top()}`;
+  }),
+
+  improvise: () => browser('improvise over a looped part without recording', {}, FAKE_MIDI + SPEAKER, async ({ js, until, shot }) => {
+    await js('document.getElementById("enableMidi").click()'); await until('document.querySelector("#source option[value=\'midi:k1\']")');
+    await js('pick("source","midi:k1"); for (const id of ["countIn", "metronome", "loop", "neckToggle"]) document.getElementById(id).click(); pick("neckInstrument", "guitar"); document.querySelectorAll("#tracks .track").forEach(t => t.querySelector("[title=Mute]").click())');
+    await until('document.getElementById("listening").textContent === "Listening"');
+    // loop the third bar
+    await js('guitarBro.api.playbackRange = { startTick: 7680, endTick: 11520 }; window.ticks = []; guitarBro.api.playerPositionChanged.on(e => ticks.push(e.currentTick)); document.getElementById("play").click()');
+    await sleep(500);
+    await js('midi(0x90, 64, 100)'); await sleep(250);
+    const heard = await js('speaker()'); await shot('improvise');
+    await js('document.getElementById("monitor").click()'); await sleep(250);
+    const muted = await js('speaker()'), still = await js('guitarBro.sounding().join()');
+    await js('document.getElementById("monitor").click()'); await sleep(150);
+    const again = await js('speaker()'); await js('midi(0x80, 64, 0)');
+    assert(heard > 0.005 && muted < 0.0005 && still === '64' && again > 0.002, JSON.stringify({ heard, muted, still, again }));
+    await sleep(2400);
+    const ticks = await js('ticks'), state = await js('guitarBro.api.playerState');
+    assert(state === 1 && Math.min(...ticks.slice(5)) >= 7600 && Math.max(...ticks) <= 11600 && ticks.some((t, i) => i && t < ticks[i - 1] - 2000), 'loop');
+    assert(!(await js('document.body.classList.contains("recording") || document.getElementById("undo").disabled === false')), 'nothing must be written');
+  }),
+
+  hear: () => browser('hear yourself over MIDI while recording', {}, FAKE_MIDI + SPEAKER, async ({ js, until, idle }) => {
+    await js('document.getElementById("enableMidi").click()'); await until('document.querySelector("#source option[value=\'midi:k1\']")');
+    await js('pick("source","midi:k1"); document.getElementById("countIn").click(); document.getElementById("metronome").click(); document.querySelectorAll("#tracks .track").forEach(t => t.querySelector("[title=Mute]").click()); bar(2)');
+    const take = async () => {
+      await js('document.getElementById("record").click()'); await until('document.body.classList.contains("recording") && guitarBro.api.tickPosition > 7900'); await sleep(300);
+      const quiet = await js('speaker()'), at = await js('guitarBro.api.tickPosition');
+      const delay = await js(`new Promise(r => { const t = performance.now(); midi(0x90, 64, 100); const f = () => { if (speaker() > 0.005) r(performance.now() - t); else if (performance.now() - t > 1000) r(null); else setTimeout(f, 1); }; f(); })`);
+      await sleep(300); const loud = await js('speaker()'); await js('midi(0x80, 64, 0)'); await sleep(900);
+      const after = await js('speaker()'), moved = await js('guitarBro.api.tickPosition') - at;
+      await js('document.getElementById("record").click()'); await idle(); await sleep(400);
+      return { quiet, delay, loud, after, moved };
+    };
+    const on = await take();
+    assert(on.quiet < 0.001 && on.delay !== null && on.loud > 0.005 && on.after < 0.001, JSON.stringify(on));
+    assert(on.moved > 1200, 'playback must keep going');
+    await js('document.getElementById("monitor").click(); bar(2)');
+    assert((await take()).delay === null, 'monitor off must be silent');
+    return `first sound after ${Math.round(on.delay)} ms, level ${on.loud.toFixed(3)}`;
+  }),
+
+  hearAudio: () => browser('hear yourself over audio, off by default', { wav: wav(pluck([0, 1, 2, 3].map(i => ({ at: i * 0.5, length: 0.45, pitches: [45], gain: 0.8 })), 48000), 48000) }, SPEAKER, async ({ js, until }) => {
+    await js('document.getElementById("enableAudio").click()'); await until('document.querySelector("#source optgroup[label=Audio] option")');
+    await js('pick("source", document.querySelector("#source optgroup[label=Audio] option").value); document.getElementById("neckToggle").click()');
+    await until('(guitarBro.sounding() ?? []).join() === "45"', 6000);
+    const loudest = () => js('new Promise(r => { let m = 0; const t = performance.now(), f = () => { m = Math.max(m, speaker()); if (performance.now() - t > 900) r(m); else setTimeout(f, 20); }; f(); })');
+    assert(await loudest() < 0.001, 'must be silent by default');
+    await js('document.getElementById("monitor").click()'); await until('(guitarBro.sounding() ?? []).join() === "45"', 6000);
+    assert(await loudest() > 0.01, 'input not heard');
   }),
 
   output: () => browser('output device', {}, '', async ({ js, until }) => {

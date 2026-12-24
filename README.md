@@ -17,8 +17,18 @@ It runs in the browser, uses one runtime dependency ([alphaTab](https://alphatab
   - fingering chosen to keep the hand still; every take is a single undo step
 - Adds tracks: guitars from standard to drop C, 7-string, acoustic and bass
 - Basic editing: frets, lengths, dots, dynamics, hammer-on, bend, vibrato, palm mute, let ring, dead notes. Bars always stay complete
+- Lets you hear yourself in real time: MIDI plays with the sound of the track, audio input is passed through (off by default)
 - Track and bar navigator with mute, solo and volume
 - Shows the amp and pedal chain stored in Guitar Pro 7 and 8 files
+
+## Improvise
+
+Press **Scales**. No recording needed.
+
+- Finds the scales that fit a dragged part or the whole song, in one track or in all of them, and names the notes left out
+- Draws your instrument, whatever the track is: guitar in several tunings, bass or keyboard, seen by the player or in tab order
+- Shows the notes you play as you play them, and during playback the notes of the current bar
+- **Loop** repeats the part, **H** turns your own sound on and off
 
 Experimental: chords from audio, bend and vibrato detection.
 
@@ -33,7 +43,8 @@ If notes land late, raise the latency compensation. Use headphones when recordin
 | 0-9 | Fret |
 | + / - / . | Shorter, longer, dotted |
 | X, Delete | Dead note, remove note |
-| Space, R, M | Play, record, metronome |
+| Space, R, M, L | Play, record, metronome, loop |
+| N, H | Scales panel, hear yourself |
 | Ctrl+Z, Ctrl+Y, Ctrl+S | Undo, redo, save |
 
 ## Known limits

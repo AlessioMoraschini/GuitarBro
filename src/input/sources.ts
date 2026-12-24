@@ -1,5 +1,6 @@
 import { TakeAnalyzer, type AnalysisOptions } from '../core/audioAnalysis';
 import type { NoteEvent } from '../core/types';
+import { Monitor, routeTo, type MonitorOptions } from './monitor';
 
 export interface SourceInfo { id: string; kind: 'midi' | 'audio'; label: string }
 
@@ -9,6 +10,9 @@ export interface InputSession {
   level(): number; // 0..1
   /** The latest signal in words, or null when nothing arrives. */
   describe(): string | null;
+  /** Pitches sounding right now, lowest first. */
+  sounding(): number[];
+  setMonitorVolume(volume: number): void;
   close(): void;
 }
 
@@ -59,17 +63,19 @@ export async function listSources(): Promise<SourceInfo[]> {
   return [...midi, ...audio];
 }
 
-export async function openSource(id: string, options: AnalysisOptions, transpose: number): Promise<InputSession> {
+export async function openSource(id: string, options: AnalysisOptions, transpose: number, monitor: MonitorOptions | null = null): Promise<InputSession> {
   const device = id.slice(id.indexOf(':') + 1);
-  return id.startsWith('midi:') ? openMidi(device, options.expression, transpose) : openAudio(device, options);
+  return id.startsWith('midi:') ? openMidi(device, options, transpose, monitor) : openAudio(device, options, monitor);
 }
 
 const BEND_RANGE = 2; // semitones, the MIDI default
 
-async function openMidi(id: string, expression: boolean, transpose: number): Promise<InputSession> {
+async function openMidi(id: string, { expression, rolling }: AnalysisOptions, transpose: number, monitoring: MonitorOptions | null): Promise<InputSession> {
   if (!midiAccess) await enableMidi();
   const input = midiAccess!.inputs.get(id);
   if (!input) throw new Error('MIDI device not connected.');
+  // a take without its own sound is still a take
+  const monitor = monitoring && (await Monitor.open(monitoring).catch(e => { console.warn('Monitoring is off', e); return null; }));
   type Held = NoteEvent & { channel: number; bends: { ms: number; semitones: number }[] };
   const all: Held[] = [];
   const held = new Map<number, Held>();
@@ -81,7 +87,9 @@ async function openMidi(id: string, expression: boolean, transpose: number): Pro
       const old = held.get(key);
       if (old) old.offMs = e.timeStamp;
       const note: Held = { pitch: a + transpose, velocity: b, onMs: e.timeStamp, offMs: Infinity, channel, bends: [] };
+      monitor?.noteOn(note.pitch, b);
       held.set(key, note);
+      if (rolling) all.length = 0;
       all.push(note);
       lastHit = performance.now();
       lastVelocity = b / 127;
@@ -89,9 +97,11 @@ async function openMidi(id: string, expression: boolean, transpose: number): Pro
       const note = held.get(key);
       if (note) note.offMs = e.timeStamp;
       held.delete(key);
-    } else if (type === 0xe0 && expression) {
+      if (![...held.values()].some(n => n.pitch === a + transpose)) monitor?.noteOff(a + transpose);
+    } else if (type === 0xe0) {
       const semitones = ((((b << 7) | a) - 8192) / 8192) * BEND_RANGE;
-      for (const n of held.values()) if (n.channel === channel) n.bends.push({ ms: e.timeStamp, semitones });
+      monitor?.bend(semitones);
+      if (expression) for (const n of held.values()) if (n.channel === channel) n.bends.push({ ms: e.timeStamp, semitones });
     }
   };
   await input.open();
@@ -114,7 +124,9 @@ async function openMidi(id: string, expression: boolean, transpose: number): Pro
       return n && performance.now() - lastHit < 1500 ? `${pitchName(n.pitch)}, velocity ${n.velocity}` : null;
     },
     level: () => Math.max(0, lastVelocity * (1 - (performance.now() - lastHit) / 400)),
-    close: () => input.removeEventListener('midimessage', onMessage),
+    sounding: () => [...new Set([...held.values()].map(n => n.pitch))].sort((x, y) => x - y),
+    setMonitorVolume: v => { if (monitor) monitor.volume = v; },
+    close: () => { input.removeEventListener('midimessage', onMessage); monitor?.close(); },
   };
 }
 
@@ -135,7 +147,7 @@ const CAPTURE_WORKLET = `registerProcessor('capture', class extends AudioWorklet
   }
 });`;
 
-async function openAudio(deviceId: string, options: AnalysisOptions): Promise<InputSession> {
+async function openAudio(deviceId: string, options: AnalysisOptions, monitoring: MonitorOptions | null): Promise<InputSession> {
   // browser "voice" processing would destroy sustain and dynamics
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { deviceId: { exact: deviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
@@ -174,7 +186,14 @@ async function openAudio(deviceId: string, options: AnalysisOptions): Promise<In
     tail = joined.slice(samples.length);
     analyzer.push(out);
   };
-  context.createMediaStreamSource(stream).connect(node);
+  const input = context.createMediaStreamSource(stream);
+  input.connect(node);
+  const monitor = context.createGain();
+  if (monitoring) {
+    monitor.gain.value = monitoring.volume;
+    await routeTo(context, monitoring.output);
+    input.connect(monitor).connect(context.destination);
+  }
   await context.resume();
   return {
     notes: fromMs => (Number.isFinite(startMs) ? analyzer.notes(startMs, fromMs) : []),
@@ -184,6 +203,8 @@ async function openAudio(deviceId: string, options: AnalysisOptions): Promise<In
       return `${db} dB${db > -3 ? ', too loud' : ''}${analyzer.pitch === null ? '' : `, ${pitchName(analyzer.pitch)}`}`;
     },
     level: () => Math.min(1, Math.max(0, 1 + (20 * Math.log10(analyzer.level + 1e-6)) / 60)),
+    sounding: () => analyzer.sounding(),
+    setMonitorVolume: v => { monitor.gain.value = v; },
     close: () => {
       node.port.onmessage = null;
       stream.getTracks().forEach(t => t.stop());

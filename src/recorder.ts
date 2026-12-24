@@ -4,12 +4,13 @@ import { assignFrets } from './core/fretting';
 import { gridTicks, quantize } from './core/quantize';
 import { Timeline } from './core/timeline';
 import { QUARTER, type TickNote } from './core/types';
+import type { MonitorOptions } from './input/monitor';
 import { openSource, type InputSession } from './input/sources';
 import { barSpan, openStrings, writeTake, type Edit } from './score/editing';
 
 export interface RecordOptions {
   source: string; grid: number; dynamics: number | null; sensitivity: number; latency: number;
-  polyphony: 'auto' | 'mono' | 'chords'; expression: boolean; gate: number; transpose: number;
+  polyphony: 'auto' | 'mono' | 'chords'; expression: boolean; gate: number; transpose: number; monitor: MonitorOptions | null;
 }
 export interface TakeResult { edit: Edit | null; notes: number; dropped: number }
 export interface LiveNote { string: number; fret: number; start: number; end: number }
@@ -31,11 +32,13 @@ export class Recorder {
     const session = await openSource(options.source, {
       polyphony: options.polyphony, gateDb: options.gate, expression: options.expression,
       lowestPitch: open[0], highestPitch: open[open.length - 1] + 24,
-    }, options.transpose);
+    }, options.transpose, options.monitor);
     return new Recorder(session, staff, options);
   }
 
   position(songMs: number, tick: number) { this.timeline.add({ atMs: performance.now(), songMs, tick }); }
+  sounding() { return this.session.sounding(); }
+  setMonitorVolume(v: number) { this.session.setMonitorVolume(v); }
   level() { return this.session.level(); }
   close() { this.session.close(); }
 
