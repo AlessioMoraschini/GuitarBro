@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { alphaTab } from '@coderline/alphatab-vite';
 import { defineConfig } from 'vitest/config';
 
-const STATIC = ['./', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'font/Bravura.woff2', 'soundfont/sonivox.sf2',
+const STATIC = ['./', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'font/Bravura.woff2', 'soundfont/sonivox.sf2', 'demo.gp',
   'guide.html', 'guida.html', 'guide/guide.css', ...['main', 'record', 'scales', 'settings'].map(n => `guide/${n}.png`)];
 
 /** Writes a service worker that knows this build's files, so the installed app works offline. */

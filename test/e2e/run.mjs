@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import { pluck } from '../synth.ts';
+import { RIFF } from '../riff.ts';
 
 const CHROME = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const ROOT = resolve('dist');
@@ -67,6 +68,7 @@ async function browser(name, flags, init, body) {
     await send('Page.navigate', { url: URL_ });
     const ready = until('window.guitarBro && guitarBro.api.isReadyForPlayback && guitarBro.api.boundsLookup');
     await ready.catch(async e => { await shot('not-ready'); throw new Error(`${e.message}\n${errors.join('\n')}\n${await js('JSON.stringify({ href: location.href, app: !!window.guitarBro, ready: window.guitarBro?.api.isReadyForPlayback, bounds: !!window.guitarBro?.api.boundsLookup })')}`); });
+    if (!flags.demo) { await js(`guitarBro.openTex(${JSON.stringify(RIFF)}, 'Bro, Press Record')`); await idle(); await sleep(600); await until('guitarBro.api.isReadyForPlayback'); }
     const report = await body({ js, until, idle, key, shot, send });
     assert(!errors.length, `page errors: ${errors.join('\n')}`);
     console.log(`ok   ${name}${report ? `: ${report}` : ''}`);
@@ -338,6 +340,30 @@ const scenarios = {
     assert(await js('guitarBro.api.score.tracks[1].playbackInfo.program') === 48, 'sound'); await shot('measures');
     await js('bar(0)'); await key('7'); await idle(); await js('document.getElementById("play").click()'); await sleep(1500); assert(await js('guitarBro.api.tickPosition') > 500, 'plays on');
     await js('document.getElementById("play").click()');
+  }),
+
+  start: () => browser('demo, playhead, renaming and saving', { demo: true }, 'window.showSaveFilePicker = async o => { window.asked = o; return { name: "My song.gp", createWritable: async () => ({ write: async d => { window.saved = d; }, close: async () => {} }) }; };', async ({ js, idle, key, shot }) => {
+    const names = () => js('guitarBro.api.score.tracks.map(t => t.name).join("|")'), written = () => js('guitarBro.api.score.tracks.map(t => t.staves[0].bars.map(b => b.voices[0].beats.map(x => x.notes.map(n => n.fret + "@" + n.string).join("+") + "/" + x.duration).join(" ")).join("|")).join("#")');
+    assert(await js('guitarBro.api.score.title') === 'TestUntitled' && await names() === 'Guitar, standard|Guitar, standard', await names()); await shot('demo');
+    await js('document.getElementById("countIn").click(); window.beats = []; guitarBro.api.playedBeatChanged.on(b => beats.push(b.voice.bar.index * 100 + b.index)); document.getElementById("play").click()'); await sleep(9000);
+    const beats = await js('beats'); await js('document.getElementById("play").click()'); await sleep(300);
+    assert(beats.length > 8 && beats.every((b, i) => !i || b >= beats[i - 1]), `the playhead goes back: ${beats}`);
+    const type = async (text, end) => { await js(`document.activeElement.value = ${JSON.stringify(text)}`); await key(end, { code: end }); await sleep(100); await idle(); await sleep(400); };
+    await js('document.querySelectorAll(".track .name")[1].dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))'); await type('No', 'Escape'); assert(await names() === 'Guitar, standard|Guitar, standard', 'Esc');
+    await js('document.querySelectorAll(".track .name")[1].dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))'); await type('Organ', 'Enter');
+    assert(await names() === 'Guitar, standard|Organ' && await js('document.querySelectorAll(".track .name")[1].textContent') === '2. Organ', await names());
+    await key('z', { modifiers: 2, code: 'KeyZ' }); await idle(); await sleep(300); assert(await js('document.querySelectorAll(".track .name")[1].textContent') === '2. Guitar, standard', 'undo');
+    await js('document.querySelector("#gear .title button").click()'); await type('Lead', 'Enter'); assert((await names()).includes('Lead'), 'pencil'); await shot('renamed');
+    await js('document.getElementById("addTrack").click(); document.querySelector("#trackDialog .primary").click()'); await sleep(200); await idle(); await sleep(500);
+    await key('7'); await idle(); await js('bar(3)'); for (const k of ['ArrowRight', '5', 'ArrowRight', '+', '6']) { await key(k); await idle(); } await sleep(400);
+    // beats sharing an id send the playhead back and mix the tracks of a saved file
+    assert(await js('(() => { const ids = guitarBro.api.score.tracks.flatMap(t => t.staves[0].bars).flatMap(b => b.voices).flatMap(v => v.beats).map(b => b.id); return new Set(ids).size === ids.length; })()'), 'every beat needs its own id');
+    const before = await names() + await written();
+    await js('document.getElementById("save").click()'); await sleep(500);
+    assert(await js('asked.suggestedName') === 'TestUntitled (GuitarBro).gp' && (await js('document.getElementById("toast").textContent')).startsWith('Saved as My song.gp'), 'asks where');
+    await js('(() => { const d = new DataTransfer(); d.items.add(new File([saved], "My song.gp")); const i = document.getElementById("file"); i.files = d.files; i.dispatchEvent(new Event("change")); })()'); await sleep(500); await idle(); await sleep(500);
+    assert(await js('document.getElementById("undo").disabled') && await names() + await written() === before, 'saved and opened again');
+    return `${new Set(beats).size} beats in order`;
   }),
 
   improvise: () => browser('improvise over a looped part without recording', {}, FAKE_MIDI + SPEAKER, async ({ js, until, shot }) => {

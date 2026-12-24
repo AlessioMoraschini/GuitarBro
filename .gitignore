@@ -9,3 +9,4 @@ dist/
 # Copied from alphaTab at build time
 public/font/
 public/soundfont/
+!public/demo.gp

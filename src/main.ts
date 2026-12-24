@@ -11,7 +11,7 @@ import { Recorder } from './recorder';
 import * as edit from './score/editing';
 import * as measures from './score/measures';
 import { readGearFx, type GearFx } from './score/gearFx';
-import { DEMO_TEX, INSTRUMENTS, instrumentStrings, newScoreTex } from './score/templates';
+import { INSTRUMENTS, instrumentStrings, newScoreTex } from './score/templates';
 import { $, el, icon, press, toast } from './ui/dom';
 import { renderGear } from './ui/gearPanel';
 import { drawLive } from './ui/liveStrip';
@@ -27,8 +27,6 @@ const api = new alphaTab.AlphaTabApi($('score'), {
   core: { fontDirectory: './font/', includeNoteBounds: true },
   display: { staveProfile: StaveProfile[prefs.view], scale: 0.9, resources: pageColors() },
   player: {
-    // the default keeps mute, volume and clicks waiting
-    bufferTimeInMilliseconds: 200,
     playerMode: alphaTab.PlayerMode.EnabledSynthesizer, soundFont: './soundfont/sonivox.sf2',
     scrollElement: $('scroll'), enableUserInteraction: true,
   },
@@ -71,6 +69,8 @@ const navigator_ = new Navigator({
     if (recorder || preparing || !s) return;
     selectBeats(s.bars[Math.min(here, bar)].voices[0].beats[0], s.bars[Math.max(here, bar)].voices[0].beats.at(-1)!);
   },
+  canRename: () => !recorder && !preparing,
+  rename: (t, name) => whenDrawn(() => { run(edit.renameTrack(t, name), 0); showSound(); }),
   mute: (t, on) => api.changeTrackMute([t], on),
   solo: (t, on) => api.changeTrackSolo([t], on),
   volume: (t, v) => { const base = t.playbackInfo.volume || 1; api.changeTrackVolume([t], v / base); },
@@ -143,6 +143,7 @@ function afterPaint(action: () => void) {
 /** Editing during playback redraws at once, but the sound is rebuilt when the player pauses. */
 function refresh(from?: number) {
   const score = api.score!;
+  edit.uniqueIds(score);
   score.finish(api.settings);
   trackIndex = Math.min(trackIndex, score.tracks.length - 1);
   const sameTracks = $('tracks').children.length === score.tracks.length;
@@ -150,7 +151,7 @@ function refresh(from?: number) {
   const firstChangedMasterBar = sameTracks && from !== undefined ? Math.max(0, from - 1) : undefined;
   const tracks = [score.tracks[trackIndex]];
   draw(() => afterPaint(() => api.renderTracks(tracks, { reuseViewport: true, firstChangedMasterBar })));
-  if (!sameTracks) navigator_.load(score); else navigator_.draw();
+  if (!sameTracks || !navigator_.named(score)) navigator_.load(score); else navigator_.draw();
   updateScales();
   updateButtons();
   showMeasure();
@@ -511,6 +512,8 @@ async function openFile(file: File) {
     const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, api.settings);
     const fx = await readGearFx(bytes).catch(() => null);
     openScore(score, file.name.replace(/\.[^.]+$/, ''), fx, true);
+    const full = edit.overfullBars(score);
+    if (full) toast(`${count(full, 'bar')} ${full === 1 ? 'holds' : 'hold'} more notes than the time signature allows: the playhead will jump there.`);
   } catch {
     toast(`${file.name} could not be read. Supported: Guitar Pro 3 to 8 and MusicXML.`);
   }
@@ -519,13 +522,32 @@ $('open').onclick = () => $('file').click();
 $<HTMLInputElement>('file').onchange = e => { const i = e.target as HTMLInputElement; if (i.files?.[0]) void openFile(i.files[0]); i.value = ''; };
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer?.files[0]; if (f && !recorder && !preparing) void openFile(f); });
-$('save').onclick = () => {
-  if (!api.score) return;
-  const data = new alphaTab.exporter.Gp7Exporter().export(api.score, api.settings);
-  const url = URL.createObjectURL(new Blob([data as BlobPart]));
-  el('a', { href: url, download: `${fileName || 'Untitled'} (GuitarBro).gp` }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-  toast(gear ? 'Saved as a copy. Amp and pedal settings are not written: keep the original file.' : 'Saved.');
+type SavePicker = (o: object) => Promise<{ name: string; createWritable(): Promise<{ write(data: BlobPart): Promise<void>; close(): Promise<void> }> }>;
+/** Asks where to save. Browsers without that window put the file in the downloads folder. */
+$('save').onclick = async () => {
+  const { score } = api;
+  if (!score) return;
+  const name = `${fileName || 'Untitled'}${fileName.includes('(GuitarBro)') ? '' : ' (GuitarBro)'}.gp`;
+  const pick = (window as { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
+  try {
+    // the window must open before any slow work, or the browser refuses it; it remembers the last folder
+    const file = pick && await pick({ id: 'guitarbro', suggestedName: name, types: [{ description: 'Guitar Pro file', accept: { 'application/octet-stream': ['.gp'] } }] });
+    edit.uniqueIds(score);
+    const data = new alphaTab.exporter.Gp7Exporter().export(score, api.settings) as BlobPart;
+    if (file) {
+      const out = await file.createWritable();
+      await out.write(data);
+      await out.close();
+      fileName = file.name.replace(/\.[^.]+$/, '');
+    } else {
+      const url = URL.createObjectURL(new Blob([data]));
+      el('a', { href: url, download: name }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }
+    toast(`Saved${file ? ` as ${file.name}` : ' in your downloads'}.${gear ? ' Amp and pedal settings are not written: keep the original file.' : ''}`);
+  } catch (e) {
+    if ((e as Error).name !== 'AbortError') toast(`Not saved: ${(e as Error).message}`);
+  }
 };
 
 // not submit buttons: Enter must confirm, and would press the first one
@@ -564,8 +586,10 @@ function showMeasure(bar?: number, tick?: number) {
   const at = bar ?? (range ? range.bars[0] - 1 : cursor?.beat.voice.bar.index ?? 0), m = score.masterBars[at];
   if (!m) return;
   const tempo = measures.tempoAt(score, tick ?? (range ? range.from : cursor?.beat.absoluteDisplayStart ?? m.start));
-  $('tempoValue').textContent = String(Math.round(tempo * 100) / 100);
-  $('meter').textContent = `${m.timeSignatureNumerator}/${m.timeSignatureDenominator}`;
+  // called a hundred times a second during playback: touch the page only for a change
+  const write = (id: string, text: string) => { if ($(id).textContent !== text) $(id).textContent = text; };
+  write('tempoValue', String(Math.round(tempo * 100) / 100));
+  write('meter', `${m.timeSignatureNumerator}/${m.timeSignatureDenominator}`);
 }
 const barsText = ([a, b]: [number, number]) => (a === b ? `bar ${a}` : `bars ${a} to ${b}`);
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -655,7 +679,7 @@ function showSound() {
   const t = track();
   if (!t) return;
   soundSelect.value = String(t.playbackInfo.program);
-  renderGear(t.name, gear, trackIndex, fromFile, t.staves.some(s => s.isPercussion) ? null : soundSelect);
+  renderGear(t.name, gear, trackIndex, fromFile, t.staves.some(s => s.isPercussion) ? null : soundSelect, () => { if (!recorder && !preparing) navigator_.rename(trackIndex); });
 }
 soundSelect.onchange = () => {
   const program = Number(soundSelect.value);
@@ -967,9 +991,17 @@ if (import.meta.env.PROD) navigator.serviceWorker?.register('./sw.js').catch(e =
 api.error.on(e => { console.error(e); toast(`Something went wrong: ${e.message}`); });
 api.playerReady.on(() => { applyClicks(); applySpeed(); api.masterVolume = prefs.volume / 100; if (prefs.output) applyOutput(prefs.output).catch(() => {}); });
 applyClicks();
-openScore(alphaTab.importer.ScoreLoader.loadAlphaTex(DEMO_TEX, api.settings), 'Bro, Press Record', null, false);
+const openTex = (tex: string, name: string) => openScore(alphaTab.importer.ScoreLoader.loadAlphaTex(tex, api.settings), name, null, false);
+void fetch('./demo.gp').then(async r => {
+  if (!r.ok) throw new Error('The demo could not be loaded.');
+  const demo = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(await r.arrayBuffer()), api.settings);
+  if (!api.score) openScore(demo, demo.title, null, false);
+}).catch(e => {
+  console.warn(e);
+  if (!api.score) openTex(newScoreTex({ title: 'Untitled', tempo: 120, numerator: 4, denominator: 4, bars: 16, instrument: 'guitar' }), 'Untitled');
+});
 void fillSources();
 showNeck(prefs.neckOpen);
 // reconnect silently when permission was already granted
 navigator.permissions?.query({ name: 'midi' as PermissionName }).then(p => { if (p.state === 'granted') void enableMidi(); }).catch(() => {});
-Object.assign(window, { guitarBro: { api, history, neck, idle: () => !drawing && !waiting.length, sounding: () => (recorder ?? listener)?.sounding() ?? null } }); // handy in the console and for end-to-end tests
+Object.assign(window, { guitarBro: { api, history, neck, openTex, idle: () => !drawing && !waiting.length, sounding: () => (recorder ?? listener)?.sounding() ?? null } }); // handy in the console and for end-to-end tests

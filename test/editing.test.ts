@@ -4,8 +4,9 @@ import { assignFrets } from '../src/core/fretting';
 import { gridTicks, quantize } from '../src/core/quantize';
 import type { TickNote } from '../src/core/types';
 import { describeEffect } from '../src/score/gearFx';
-import { appendBars, barSpan, History, openStrings, resizeBeat, setFret, writeTake } from '../src/score/editing';
-import { DEMO_TEX, INSTRUMENTS, newScoreTex } from '../src/score/templates';
+import { appendBars, appendTrack, overfullBars, renameTrack, uniqueIds, barSpan, History, openStrings, resizeBeat, setFret, writeTake } from '../src/score/editing';
+import { INSTRUMENTS, newScoreTex } from '../src/score/templates';
+import { RIFF } from './riff';
 
 const settings = new alphaTab.Settings();
 const load = (tex: string) => alphaTab.importer.ScoreLoader.loadAlphaTex(tex, settings);
@@ -36,6 +37,19 @@ describe('editing keeps bars exact', () => {
   it('refuses a value longer than the bar', () => {
     run(setFret(bar(0).voices[0].beats[0], 6, 5, QUARTER));
     expect(resizeBeat(bar(0).voices[0].beats[1], { duration: 1, dots: 0, ticks: 3840 })).toBeNull();
+  });
+  it('saves an added track apart from the others', () => {
+    const extra = load(newScoreTex({ title: '', tempo: 120, numerator: 4, denominator: 4, bars: 4, instrument: 'guitar' }));
+    const edited = (e: Parameters<typeof run>[0]) => { history.run(e!); uniqueIds(score); score.finish(settings); };
+    edited(setFret(bar(0).voices[0].beats[0], 6, 5, QUARTER));
+    edited(appendTrack(score, extra, 'Second'));
+    edited(setFret(score.tracks[1].staves[0].bars[0].voices[0].beats[0], 6, 9, HALF));
+    edited(setFret(bar(1).voices[0].beats[0], 6, 7, QUARTER));
+    edited(renameTrack(score.tracks[0], 'Lead guitar'));
+    const back = reload(score);
+    expect(back.tracks.map(t => t.name)).toEqual(['Lead guitar', 'Second']);
+    expect(back.tracks.map(t => t.staves[0].bars.slice(0, 2).map(show).join(' | '))).toEqual(['5@6/4 r/2. | 7@6/4 r/2.', '9@6/2 r/2 | r/1']);
+    expect(overfullBars(back)).toBe(0);
   });
   it('appends and removes bars', () => {
     run(appendBars(score, 3));
@@ -69,7 +83,7 @@ it('a recorded take survives a .gp round trip, sounding pitches included', () =>
 it('templates load', () => {
   for (const instrument of Object.keys(INSTRUMENTS))
     expect(load(newScoreTex({ title: 'a "b"', tempo: 90, numerator: 7, denominator: 8, bars: 2, instrument })).masterBars[0].timeSignatureNumerator).toBe(7);
-  const demo = load(DEMO_TEX);
+  const demo = load(RIFF);
   expect(demo.tracks.map(t => t.staves[0].bars.length)).toEqual([8, 8, 8]);
   for (const t of demo.tracks) for (const b of t.staves[0].bars) expect(sum(b)).toBe(3840);
 });

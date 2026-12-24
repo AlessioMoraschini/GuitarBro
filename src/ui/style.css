@@ -34,6 +34,10 @@ dialog #meterBottom { width: 58px; }
 dialog .choice input[type=radio] { flex: none; width: auto; height: auto; margin: 3px 0 0; accent-color: var(--accent); }
 .choice b { font-weight: 400; }
 .choice small { display: block; color: var(--muted); font-size: 12px; }
+.title { display: flex; align-items: center; justify-content: space-between; }
+.title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title .icon { height: 20px; width: 22px; flex: none; color: var(--muted); }
+.track input.name { width: 0; min-width: 0; height: 18px; padding: 0 4px; background: #101113; }
 #gear label { display: flex; justify-content: space-between; margin-bottom: 6px; }
 #gear select { width: 140px; }
 svg { width: 14px; height: 14px; fill: currentColor; display: block; }

@@ -10,6 +10,8 @@ export interface NavigatorHandlers {
   select(track: number, bar: number | null): void;
   /** Shift+click: everything from the selected bar to this one. */
   extend(bar: number): void;
+  canRename(): boolean;
+  rename(track: Track, name: string): void;
   mute(track: Track, on: boolean): void;
   solo(track: Track, on: boolean): void;
   volume(track: Track, value: number): void;
@@ -55,13 +57,38 @@ export class Navigator {
       volume.onclick = e => e.stopPropagation();
       volume.oninput = () => this.on.volume(t, Number(volume.value));
       const row = el('div', { className: 'track' },
-        el('button', { className: 'name', textContent: `${t.index + 1}. ${t.name}`, title: t.name }),
+        el('button', { className: 'name', textContent: `${t.index + 1}. ${t.name}`, title: `${t.name}\nDouble-click to rename`, ondblclick: () => { if (this.on.canRename()) this.rename(t.index); } }),
         flag('M', 'Mute', 'isMute', v => this.on.mute(t, v)), flag('S', 'Solo', 'isSolo', v => this.on.solo(t, v)), volume);
       row.style.setProperty('--c', this.color(t));
       row.onclick = () => this.on.select(t.index, null);
       return row;
     }));
     this.draw();
+  }
+
+  /** Whether the names on screen are the ones of the score. */
+  named(score: alphaTab.model.Score) { return score.tracks.every((t, i) => $('tracks').children[i]?.querySelector('.name')?.getAttribute('title')?.startsWith(`${t.name}\n`)); }
+
+  /** Turns the name into a text field: Enter or leaving it confirms, Esc cancels. */
+  rename(index: number) {
+    const t = this.score?.tracks[index], name = $('tracks').children[index]?.querySelector<HTMLElement>('.name');
+    if (!t || !name) return;
+    const input = el('input', { className: 'name', value: t.name, maxLength: 60 });
+    input.setAttribute('aria-label', 'Track name');
+    let open = true;
+    const close = (keep: boolean) => {
+      if (!open) return;
+      open = false;
+      input.replaceWith(name);
+      const text = input.value.trim();
+      if (keep && text && text !== t.name) this.on.rename(t, text);
+    };
+    input.onclick = e => e.stopPropagation();
+    input.onblur = () => close(true);
+    input.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') close(e.key === 'Enter'); };
+    name.replaceWith(input);
+    input.focus();
+    input.select();
   }
 
   update(track: number, bar: number) { this.track = track; this.bar = bar; this.draw(); }

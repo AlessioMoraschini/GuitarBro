@@ -11,13 +11,13 @@ User guide: [English](https://alessiomoraschini.github.io/GuitarBro/guide.html),
 
 ## What it does
 
-- Opens Guitar Pro 3 to 8 files and MusicXML, saves `.gp`
+- Opens Guitar Pro 3 to 8 files and MusicXML, saves `.gp` where you choose
 - Plays at 0.5x, 0.75x, 0.8x, 0.9x, 1x or any custom speed, with optional metronome and count-in
 - Records while the other tracks play, from a MIDI or audio input
   - rhythm quantized to 1/8, 1/16, 1/32 or 1/64
   - dynamics fixed (ppp to fff) or detected, with adjustable sensitivity
   - fingering chosen to keep the hand still; every take is a single undo step
-- Adds tracks: guitars from standard to drop C, 7-string, acoustic and bass
+- Adds and renames tracks: guitars from standard to drop C, 7-string, acoustic and bass
 - Basic editing: frets, lengths, dots, dynamics, hammer-on, bend, vibrato, palm mute, let ring, dead notes. Bars always stay complete
 - Lets you hear yourself in real time: MIDI plays with the sound of the track, audio input is passed through (off by default)
 - Track and bar navigator with mute, solo and volume
@@ -57,7 +57,7 @@ If notes land late, raise the latency compensation. Use headphones when recordin
 ## Known limits
 
 - Effects are shown, not applied to the sound yet
-- Amp and pedal settings are lost when saving, so GuitarBro always saves a copy
+- Amp and pedal settings are lost when saving, so GuitarBro suggests a new file name: keep the original
 - Effects can be read only from `.gp` files, not `.gp5` or `.gpx`
 - While recording, notes appear in a live strip and reach the score when you stop
 - Recording replaces the bars you played in and leaves silent bars untouched

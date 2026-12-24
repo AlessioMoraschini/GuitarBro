@@ -1,5 +1,5 @@
 import type { GearEffect, GearFx } from '../score/gearFx';
-import { $, el } from './dom';
+import { $, el, icon } from './dom';
 
 const COLORS: Record<string, string> = {
   amp: '#d9b45b', drive: '#ff7a3d', reverb: '#6fb3d9', delay: '#7f93e0', modulation: '#b583d6', eq: '#79c48a', dynamics: '#d97a92', wah: '#c9d45b',
@@ -18,9 +18,10 @@ function pedal(e: GearEffect) {
   return box;
 }
 
-export function renderGear(trackName: string, fx: GearFx | null, trackIndex: number, fromFile: boolean, sound: HTMLElement | null) {
-  const panel = $('gear');
-  panel.replaceChildren(el('h2', {}, trackName), ...(sound ? [el('label', { title: 'What playback and Hear yourself use for this track' }, 'Sound ', sound)] : []));
+export function renderGear(trackName: string, fx: GearFx | null, trackIndex: number, fromFile: boolean, sound: HTMLElement | null, rename: () => void) {
+  const panel = $('gear'), pencil = el('button', { className: 'icon', title: 'Rename the track', onclick: rename }, icon('pencil'));
+  pencil.setAttribute('aria-label', 'Rename the track');
+  panel.replaceChildren(el('h2', { className: 'title' }, el('span', {}, trackName), pencil), ...(sound ? [el('label', { title: 'What playback and Hear yourself use for this track' }, 'Sound ', sound)] : []));
   if (!fx) {
     panel.append(el('p', {}, fromFile ? 'This file format does not expose its effects. Save it as .gp from Guitar Pro 7 or 8 to see them.' : 'No effects: this tab was not loaded from a .gp file.'));
     return;

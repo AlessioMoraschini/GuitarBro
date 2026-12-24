@@ -5,7 +5,7 @@ import { SOUND_GROUPS } from '../src/core/sounds';
 import { readPreset } from '../src/input/soundfont';
 import { History } from '../src/score/editing';
 import { planMeter, setMeter, setSound, setTempo, soundChanges, tempoAt } from '../src/score/measures';
-import { DEMO_TEX } from '../src/score/templates';
+import { RIFF as SONG } from './riff';
 
 const settings = new alphaTab.Settings();
 type Score = alphaTab.model.Score;
@@ -92,7 +92,7 @@ describe('time signature', () => {
   });
   it('works on every track of the demo, back and forth', () => {
     for (const [numerator, denominator] of [[7, 8], [3, 4], [5, 4], [6, 8], [15, 16], [12, 8]]) {
-      const s = load(DEMO_TEX), before = music(s), h = new History();
+      const s = load(SONG), before = music(s), h = new History();
       apply(s, setMeter(s, settings, 0, 7, { numerator, denominator }, 'notes'), h);
       expect(music(s)).toEqual(before); expect(exact(s)).toBe(true); expect(music(reload(s))).toEqual(before);
       h.undo(); s.finish(settings); expect(music(s)).toEqual(before); expect(s.masterBars.length).toBe(8);

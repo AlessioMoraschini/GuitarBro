@@ -33,6 +33,28 @@ export const setProps = <T extends object>(target: T, values: Partial<T>): Edit 
   return { apply: () => void Object.assign(target, values), revert: () => void Object.assign(target, old) };
 };
 
+/**
+ * Gives every part of the score its own id. alphaTab restarts its counters with each score it reads, so
+ * what is added later can repeat ids in use, and a saved file would then mix the bars that share one.
+ */
+export function uniqueIds(score: Score) {
+  const bars = score.tracks.flatMap(t => t.staves).flatMap(s => s.bars), voices = bars.flatMap(b => b.voices), beats = voices.flatMap(v => v.beats);
+  for (const list of [bars, voices, beats, beats.flatMap(b => b.notes)] as { id: number }[][]) {
+    const seen = new Set<number>();
+    let next = list.reduce((m, x) => Math.max(m, x.id), -1) + 1;
+    for (const x of list) {
+      if (seen.has(x.id)) x.id = next++;
+      seen.add(x.id);
+    }
+  }
+}
+
+/** Bars with more music than their time signature holds: the playhead jumps back and forth there. */
+export const overfullBars = (score: Score) => score.masterBars.filter(m => !m.isAnacrusis && score.tracks.flatMap(t => t.staves)
+  .some(s => s.bars[m.index].voices.some(v => v.beats.length > 1 && v.beats.reduce((n, b) => n + b.displayDuration, 0) > m.calculateDuration() + 1))).length;
+
+export const renameTrack = (track: alphaTab.model.Track, name: string): Edit => setProps(track, { name, shortName: name.slice(0, 10) });
+
 /** Open string pitches as they sound, lowest string first (alphaTab stores them highest first). */
 export const openStrings = (staff: Staff) => [...staff.tuning].reverse().map(p => p + staff.capo);
 export const isWritable = (staff: Staff) => staff.isStringed && !staff.isPercussion;
