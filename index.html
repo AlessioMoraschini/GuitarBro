@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GuitarBro</title>
+<link rel="icon" href="./icon.svg">
+</head>
+<body>
+<header class="bar">
+  <span class="brand"><img src="./icon.svg" alt="">GuitarBro</span>
+  <span class="group">
+    <button id="new">New</button><button id="open">Open</button><button id="save">Save .gp</button>
+    <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button><button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
+  </span>
+  <span class="group transport">
+    <button id="stop" title="Back to start" aria-label="Back to start">■</button>
+    <button id="play" title="Play / pause (Space)" aria-label="Play or pause">▶</button>
+    <button id="record" title="Record on the selected track from the selected bar (R)">● Rec</button>
+    <output id="position">1</output>
+  </span>
+  <span class="group">
+    <label>Speed <select id="speed"><option value="0.5">0.5x</option><option value="0.75">0.75x</option><option value="0.8">0.8x</option><option value="0.9">0.9x</option><option value="1" selected>1x</option><option value="custom">Custom</option></select></label>
+    <label id="customSpeedBox" hidden><input id="customSpeed" type="number" min="20" max="200" step="1" value="100" aria-label="Custom speed percent">%</label>
+    <button id="metronome" class="toggle" title="Metronome while playing and recording (M)">Metronome</button>
+    <button id="countIn" class="toggle" title="One bar of clicks before starting">Count-in</button>
+  </span>
+  <button id="openSettings" class="end">Settings</button>
+</header>
+<section class="bar rec" aria-label="Recording options">
+  <label>Source <select id="source"></select></label>
+  <span class="meter" title="Input level"><i id="meter"></i></span>
+  <label>Shortest note <select id="grid"><option value="8">1/8</option><option value="16">1/16</option><option value="32">1/32</option><option value="64">1/64</option></select></label>
+  <label>Dynamics <select id="dynamics"></select></label>
+  <label id="sensitivityBox">Sensitivity <input id="sensitivity" type="range" min="0" max="100" step="5"><output id="sensitivityValue"></output></label>
+  <label>Audio reads <select id="polyphony"><option value="auto">Notes and chords</option><option value="mono">Single notes only</option><option value="chords">Chords first</option></select></label>
+  <label title="Experimental. Works on single notes."><input id="expression" type="checkbox"> Detect bends and vibrato</label>
+</section>
+<section class="bar edit" aria-label="Note editing">
+  <span class="group" id="durations"></span>
+  <button id="dot" class="toggle" title="Dotted (.)">Dot</button>
+  <span class="group" id="noteTools"></span>
+  <label>Level <select id="beatDynamics"></select></label>
+  <button id="addBars">+4 bars</button>
+  <label>View <select id="view"><option value="ScoreTab">Score and tab</option><option value="Tab">Tab only</option></select></label>
+  <span id="hint">Click a string, type a fret</span>
+</section>
+<main>
+  <div id="scroll"><div id="score"></div></div>
+  <aside id="gear" aria-label="Track effects"></aside>
+  <canvas id="live" hidden></canvas>
+</main>
+<section id="navigator" aria-label="Tracks and bars"><div id="tracks"></div><div id="barsScroll"><canvas id="bars"></canvas></div></section>
+<div id="toast" role="status" hidden></div>
+<input id="file" type="file" accept=".gp,.gp3,.gp4,.gp5,.gpx,.xml,.musicxml,.mxl,.capx" hidden>
+
+<dialog id="settings"><form method="dialog">
+  <h2>Settings</h2>
+  <fieldset><legend>Recording input</legend>
+    <div class="row"><button type="button" id="enableMidi">Allow MIDI</button><button type="button" id="enableAudio">Allow audio input</button></div>
+    <label>Default source <select id="defaultSource"></select></label>
+    <label>Shift MIDI notes <select id="transpose"><option value="-24">-2 octaves</option><option value="-12">-1 octave</option><option value="0">None</option><option value="12">+1 octave</option></select></label>
+    <label>Audio noise gate <input id="gate" type="range" min="-70" max="-20" step="1"><output id="gateValue"></output></label>
+    <label>Latency compensation <input id="latency" type="number" min="-100" max="500" step="5"> ms</label>
+    <p>Raise the latency if recorded notes land late, lower it if they land early. Use headphones when recording from a microphone.</p>
+  </fieldset>
+  <fieldset><legend>Playback</legend>
+    <label>Output device <select id="output"></select></label>
+    <label>Volume <input id="volume" type="range" min="0" max="100"></label>
+  </fieldset>
+  <button value="close">Done</button>
+</form></dialog>
+
+<dialog id="newDialog"><form method="dialog">
+  <h2>New tab</h2>
+  <label>Title <input id="newTitle" value="Untitled"></label>
+  <label>Instrument <select id="newInstrument"></select></label>
+  <label>Tempo <input id="newTempo" type="number" min="30" max="300" value="120"></label>
+  <label>Time signature <select id="newTime"><option>4/4</option><option>3/4</option><option>5/4</option><option>6/8</option><option>7/8</option><option>12/8</option></select></label>
+  <label>Bars <input id="newBars" type="number" min="1" max="300" value="16"></label>
+  <div class="row"><button value="cancel">Cancel</button><button value="create" class="primary">Create</button></div>
+</form></dialog>
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>

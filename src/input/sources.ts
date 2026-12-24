@@ -1,0 +1,167 @@
+import { TakeAnalyzer, type AnalysisOptions } from '../core/audioAnalysis';
+import type { NoteEvent } from '../core/types';
+
+export interface SourceInfo { id: string; kind: 'midi' | 'audio'; label: string }
+
+/** A running input. `notes()` may be called at any time: notes still sounding end now. */
+export interface InputSession {
+  notes(fromMs?: number): NoteEvent[];
+  level(): number; // 0..1
+  close(): void;
+}
+
+let midiAccess: MIDIAccess | null = null;
+const listeners = new Set<() => void>();
+export const onSourcesChanged = (f: () => void) => void listeners.add(f);
+const changed = () => listeners.forEach(f => f());
+
+/** Asks for MIDI permission; call it from a click so the browser shows the prompt. */
+export async function enableMidi() {
+  if (!navigator.requestMIDIAccess) throw new Error('This browser has no MIDI support. Use Chrome or Edge.');
+  midiAccess ??= await navigator.requestMIDIAccess();
+  midiAccess.onstatechange = changed;
+  changed();
+}
+
+/** Device names stay hidden until microphone permission is granted once. */
+export async function enableAudio() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  stream.getTracks().forEach(t => t.stop());
+  changed();
+}
+navigator.mediaDevices?.addEventListener('devicechange', changed);
+
+export async function listSources(): Promise<SourceInfo[]> {
+  const midi = [...(midiAccess?.inputs.values() ?? [])]
+    .filter(i => i.state === 'connected')
+    .map(i => ({ id: `midi:${i.id}`, kind: 'midi' as const, label: i.name ?? 'MIDI input' }));
+  const devices = (await navigator.mediaDevices?.enumerateDevices()) ?? [];
+  const audio = devices
+    .filter(d => d.kind === 'audioinput' && d.deviceId)
+    .map(d => ({ id: `audio:${d.deviceId}`, kind: 'audio' as const, label: d.label || 'Audio input' }));
+  return [...midi, ...audio];
+}
+
+export async function openSource(id: string, options: AnalysisOptions, transpose: number): Promise<InputSession> {
+  const device = id.slice(id.indexOf(':') + 1);
+  return id.startsWith('midi:') ? openMidi(device, options.expression, transpose) : openAudio(device, options);
+}
+
+const BEND_RANGE = 2; // semitones, the MIDI default
+
+async function openMidi(id: string, expression: boolean, transpose: number): Promise<InputSession> {
+  if (!midiAccess) await enableMidi();
+  const input = midiAccess!.inputs.get(id);
+  if (!input) throw new Error('MIDI device not connected.');
+  type Held = NoteEvent & { channel: number; bends: { ms: number; semitones: number }[] };
+  const all: Held[] = [];
+  const held = new Map<number, Held>();
+  let lastHit = 0, lastVelocity = 0;
+  const onMessage = (e: MIDIMessageEvent) => {
+    const [status, a, b] = e.data ?? [];
+    const channel = status & 0x0f, type = status & 0xf0, key = (channel << 8) | a;
+    if (type === 0x90 && b > 0) {
+      const old = held.get(key);
+      if (old) old.offMs = e.timeStamp;
+      const note: Held = { pitch: a + transpose, velocity: b, onMs: e.timeStamp, offMs: Infinity, channel, bends: [] };
+      held.set(key, note);
+      all.push(note);
+      lastHit = performance.now();
+      lastVelocity = b / 127;
+    } else if (type === 0x80 || type === 0x90) {
+      const note = held.get(key);
+      if (note) note.offMs = e.timeStamp;
+      held.delete(key);
+    } else if (type === 0xe0 && expression) {
+      const semitones = ((((b << 7) | a) - 8192) / 8192) * BEND_RANGE;
+      for (const n of held.values()) if (n.channel === channel) n.bends.push({ ms: e.timeStamp, semitones });
+    }
+  };
+  await input.open();
+  input.addEventListener('midimessage', onMessage);
+  return {
+    notes: (fromMs = -Infinity) => {
+      const now = performance.now();
+      return all.filter(n => n.offMs >= fromMs).map(({ channel: _, bends, ...n }) => {
+        const offMs = Math.min(n.offMs, now);
+        if (!bends.length) return { ...n, offMs };
+        const curve = Array.from({ length: 48 }, (__, i) => {
+          const ms = n.onMs + ((offMs - n.onMs) * i) / 47;
+          return { at: i / 47, semitones: bends.filter(x => x.ms <= ms).at(-1)?.semitones ?? 0 };
+        });
+        return { ...n, offMs, curve };
+      });
+    },
+    level: () => Math.max(0, lastVelocity * (1 - (performance.now() - lastHit) / 400)),
+    close: () => input.removeEventListener('midimessage', onMessage),
+  };
+}
+
+const CAPTURE_WORKLET = `registerProcessor('capture', class extends AudioWorkletProcessor {
+  constructor() { super(); this.buffer = new Float32Array(1024); this.fill = 0; }
+  process([input]) {
+    if (!input.length) return true;
+    for (let i = 0; i < input[0].length; i++) {
+      let v = 0;
+      for (const channel of input) v += channel[i];
+      this.buffer[this.fill++] = v;
+    }
+    if (this.fill >= this.buffer.length) {
+      this.port.postMessage({ end: currentTime + input[0].length / sampleRate, samples: this.buffer.slice() });
+      this.fill = 0;
+    }
+    return true;
+  }
+});`;
+
+async function openAudio(deviceId: string, options: AnalysisOptions): Promise<InputSession> {
+  // browser "voice" processing would destroy sustain and dynamics
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { deviceId: { exact: deviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  });
+  const context = new AudioContext({ latencyHint: 'interactive' });
+  const url = URL.createObjectURL(new Blob([CAPTURE_WORKLET], { type: 'text/javascript' }));
+  try {
+    await context.audioWorklet.addModule(url);
+  } catch (e) {
+    stream.getTracks().forEach(t => t.stop());
+    void context.close();
+    throw e;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+  const node = new AudioWorkletNode(context, 'capture', { numberOfOutputs: 0 });
+  const factor = Math.max(1, Math.round(context.sampleRate / 24000));
+  const analyzer = new TakeAnalyzer(context.sampleRate / factor, options);
+  let tail = new Float32Array(factor);
+  let received = 0;
+  // messages can only arrive late, so the smallest delay seen is the true clock offset
+  let startMs = Infinity;
+  node.port.onmessage = ({ data }: MessageEvent<{ end: number; samples: Float32Array }>) => {
+    const { samples } = data;
+    received += samples.length;
+    startMs = Math.min(startMs, performance.now() - (received / context.sampleRate) * 1000);
+    const joined = new Float32Array(tail.length + samples.length);
+    joined.set(tail);
+    joined.set(samples, tail.length);
+    const out = new Float32Array(Math.floor(samples.length / factor));
+    for (let i = 0; i < out.length; i++) {
+      let v = 0;
+      for (let k = 0; k < factor * 2; k++) v += joined[i * factor + k] ?? 0;
+      out[i] = v / (factor * 2);
+    }
+    tail = joined.slice(samples.length);
+    analyzer.push(out);
+  };
+  context.createMediaStreamSource(stream).connect(node);
+  await context.resume();
+  return {
+    notes: fromMs => (Number.isFinite(startMs) ? analyzer.notes(startMs, fromMs) : []),
+    level: () => Math.min(1, Math.max(0, 1 + (20 * Math.log10(analyzer.level + 1e-6)) / 60)),
+    close: () => {
+      node.port.onmessage = null;
+      stream.getTracks().forEach(t => t.stop());
+      void context.close();
+    },
+  };
+}

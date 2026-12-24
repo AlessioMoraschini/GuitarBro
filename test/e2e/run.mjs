@@ -1,0 +1,175 @@
+// End-to-end checks in a real headless Chrome, driven over CDP without extra packages.
+// Usage: npm run build && npm run e2e [-- scenario ...] ; CHROME=path, SHOTS=dir, GP_FILE=path are optional.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { extname, join, resolve } from 'node:path';
+import { pluck } from '../synth.ts';
+
+const CHROME = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const ROOT = resolve('dist');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const server = createServer((q, r) => {
+  try {
+    const path = join(ROOT, q.url === '/' ? 'index.html' : decodeURIComponent(q.url.split('?')[0]));
+    if (!path.startsWith(ROOT)) throw 0;
+    const body = readFileSync(path);
+    r.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }).end(body);
+  } catch { r.writeHead(404).end(); }
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const URL_ = `http://127.0.0.1:${server.address().port}/`;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const assert = (ok, message) => { if (!ok) throw new Error(message); };
+
+function wav(samples, rate) {
+  const b = Buffer.alloc(44 + samples.length * 2);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + samples.length * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(samples.length * 2, 40);
+  samples.forEach((v, i) => b.writeInt16LE(Math.max(-1, Math.min(1, v)) * 32000, 44 + i * 2));
+  return b;
+}
+
+async function browser(name, flags, init, body) {
+  const dir = mkdtempSync(join(tmpdir(), 'guitarbro-'));
+  if (flags.wav) { writeFileSync(join(dir, 'in.wav'), flags.wav); }
+  const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--mute-audio', '--window-size=1500,950',
+    '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
+    ...(flags.wav ? [`--use-file-for-fake-audio-capture=${join(dir, 'in.wav')}`] : []), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const closed = new Promise(r => chrome.on('exit', r));
+  try {
+    const port = await new Promise((ok, no) => { let log = ''; chrome.stderr.on('data', d => { const m = /DevTools listening on ws:\/\/[^:]+:(\d+)\//.exec(log += d); if (m) ok(m[1]); }); setTimeout(() => no(new Error('Chrome did not start')), 15000); });
+    const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'page');
+    const ws = new WebSocket(page.webSocketDebuggerUrl);
+    await new Promise(r => (ws.onopen = r));
+    let id = 0; const waiting = new Map(), errors = [];
+    ws.onmessage = ({ data }) => {
+      const m = JSON.parse(data);
+      if (m.id) { waiting.get(m.id)?.(m); waiting.delete(m.id); }
+      if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+      if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map(a => a.value ?? a.description).join(' '));
+      if (m.method === 'Page.javascriptDialogOpening') void send('Page.handleJavaScriptDialog', { accept: true });
+    };
+    const send = (method, params = {}) => new Promise(r => { waiting.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
+    const js = async expression => {
+      const { result, error } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
+      if (error) throw new Error(error.message);
+      if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+      return result.result.value;
+    };
+    const until = async (expression, ms = 15000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) if (await js(`!!(${expression})`).catch(() => false)) return; /* the page may still be navigating */ throw new Error(`timeout: ${expression}`); };
+    const idle = () => until('guitarBro.idle()');
+    const key = async (key, extra = {}) => { await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key === ' ' ? 'Space' : undefined, ...extra }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key, ...extra }); };
+    const shot = async label => { if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, `${label}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')); };
+    await send('Runtime.enable'); await send('Page.enable'); await send('DOM.enable');
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `${HELPERS};${init}` });
+    await send('Page.navigate', { url: URL_ });
+    const ready = until('window.guitarBro && guitarBro.api.isReadyForPlayback && guitarBro.api.boundsLookup');
+    await ready.catch(async e => { await shot('not-ready'); throw new Error(`${e.message}\n${errors.join('\n')}\n${await js('JSON.stringify({ href: location.href, app: !!window.guitarBro, ready: window.guitarBro?.api.isReadyForPlayback, bounds: !!window.guitarBro?.api.boundsLookup })')}`); });
+    const report = await body({ js, until, idle, key, shot, send });
+    assert(!errors.length, `page errors: ${errors.join('\n')}`);
+    console.log(`ok   ${name}${report ? `: ${report}` : ''}`);
+  } catch (e) { console.log(`FAIL ${name}: ${e.message}`); process.exitCode = 1; }
+  finally { chrome.kill(); await closed; await sleep(300); try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch { /* Chrome may hold it briefly */ } }
+}
+
+const HELPERS = `window.tab = (track, from = 0, to = 99) => guitarBro.api.score.tracks[track].staves[0].bars.slice(from, to).map(b => b.voices[0].beats.map(x =>
+  (x.notes.map(n => (n.isTieDestination ? 't' : '') + n.realValue).join('+') || 'r') + '/' + x.duration + '.'.repeat(x.dots)).join(' '));
+window.notes = (track, from = 0, to = 99) => guitarBro.api.score.tracks[track].staves[0].bars.slice(from, to).flatMap(b => b.voices[0].beats).flatMap(b => b.notes).filter(n => !n.isTieDestination);
+window.pick = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('change')); };
+window.bar = n => { const c = document.getElementById('bars').getBoundingClientRect(); document.getElementById('bars').dispatchEvent(new MouseEvent('click', { clientX: c.left + n * 26 + 10, clientY: c.top + 30, bubbles: true })); };`;
+
+const FAKE_MIDI = `(() => { const input = new EventTarget(); Object.assign(input, { id: 'k1', name: 'Fake keys', state: 'connected', open: async () => input });
+  navigator.requestMIDIAccess = async () => ({ inputs: new Map([['k1', input]]) });
+  window.midi = (...data) => { const e = new Event('midimessage'); Object.defineProperty(e, 'data', { value: data }); Object.defineProperty(e, 'timeStamp', { value: performance.now() }); input.dispatchEvent(e); }; })();`;
+
+/** Plays [beat, length, pitch, velocity] against the real playback position. */
+const PERFORM = `window.perform = (firstTick, notes) => new Promise(done => { let base = null;
+  guitarBro.api.playerPositionChanged.on(e => { if (base !== null || e.isSeek || e.currentTick <= firstTick) return;
+    const msPerBeat = 60000 / 96 / guitarBro.api.playbackSpeed; base = performance.now() - ((e.currentTick - firstTick) / 960) * msPerBeat;
+    let left = notes.length; for (const [beat, length, pitch, velocity] of notes) {
+      setTimeout(() => midi(0x90, pitch, velocity), base + beat * msPerBeat - performance.now());
+      setTimeout(() => { midi(0x80, pitch, 0); if (!--left) done(); }, base + (beat + length) * msPerBeat - performance.now()); } }); });`;
+
+const scenarios = {
+  editing: () => browser('editing', {}, '', async ({ js, key, shot, until, idle }) => {
+    await shot('start');
+    await js('bar(3)');
+    await key('1'); await key('2'); await idle();
+    assert((await js('tab(0,3,4)[0]')).startsWith('76/4'), `typed fret: ${await js('tab(0,3,4)[0]')}`);
+    await key('+'); await idle(); assert((await js('tab(0,3,4)[0]')).startsWith('76/8'), 'shorter');
+    await key('ArrowRight'); await key('ArrowDown'); await key('5'); await idle();
+    assert((await js('tab(0,3,4)[0]')).startsWith('76/8 64/'), `second note: ${await js('tab(0,3,4)[0]')}`);
+    await until('!document.getElementById("caret").hidden'); await sleep(500); await shot('edited');
+    for (let i = 0; i < 6; i++) await key('z', { modifiers: 2 });
+    await idle();
+    assert(await js('tab(0,3,4)[0]') === 'r/1', `undo: ${await js('tab(0,3,4)[0]')}`);
+    // clicking a tab line selects that string
+    const p = await js(`(() => { const a = guitarBro.api, b = a.boundsLookup.findBeats(a.score.tracks[0].staves[0].bars[0].voices[0].beats[1]).at(-1), r = document.getElementById('score').getBoundingClientRect();
+      const box = b.barBounds.visualBounds; return [r.left + b.onNotesX, r.top + box.y + box.h * 0.6]; })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) await js(`document.elementFromPoint(${p}).dispatchEvent(new MouseEvent('${type === 'mousePressed' ? 'mousedown' : 'mouseup'}', { clientX: ${p[0]}, clientY: ${p[1]}, bubbles: true, button: 0 }))`);
+    await key('7'); await idle();
+    assert(await js('guitarBro.api.score.tracks[0].staves[0].bars[0].voices[0].beats[1].notes.some(n => n.string === 3 && n.fret === 7)'), 'click picks the string');
+  }),
+
+  midi: () => browser('midi recording at 1x', {}, FAKE_MIDI + PERFORM, async ({ js, shot, until }) => {
+    await js('document.getElementById("enableMidi").click()'); await until('document.querySelector("#source option[value=\'midi:k1\']")');
+    await js('pick("source","midi:k1"); pick("grid","16"); pick("dynamics","auto"); bar(2)');
+    await js('document.getElementById("record").click()');
+    const done = js(`perform(2 * 3840, [[0,.9,64,100],[1,.45,67,100],[1.5,.45,69,100],[2,1.9,52,40],[2.02,1.9,59,40],[2.04,1.9,64,40],[4,2.9,71,110],[7,.9,69,110]])`);
+    await until('document.getElementById("live").hidden === false'); await sleep(3500); await shot('recording');
+    await done; await js('document.getElementById("record").click()'); await sleep(800); await shot('recorded');
+    const got = await js('tab(0,2,5)');
+    assert(got[0] === '64/4 67/8 69/8 52+59+64/2' && got[1] === '71/2. 69/4' && got[2] === 'r/1', `wrote ${JSON.stringify(got)}`);
+    const dyn = await js('notes(0,2,4).map(n => n.dynamics)');
+    assert(dyn[0] > dyn[3] && dyn.at(-1) > dyn[3], `dynamics ${dyn}`);
+    return got.join(' | ');
+  }),
+
+  slow: () => browser('midi recording at 0.5x, metronome off, fixed fff', {}, FAKE_MIDI + PERFORM, async ({ js, until }) => {
+    await js('document.getElementById("enableMidi").click()'); await until('document.querySelector("#source option[value=\'midi:k1\']")');
+    await js('pick("source","midi:k1"); pick("grid","8"); pick("dynamics","7"); pick("speed","0.5"); document.getElementById("metronome").click(); bar(2)');
+    assert(await js('guitarBro.api.metronomeVolume') === 0, 'metronome off');
+    await js('document.getElementById("record").click()');
+    await js('perform(2 * 3840, [[0,.9,60,30],[1,.45,62,90],[1.5,.45,64,60],[2,1.9,65,120]])');
+    await js('document.getElementById("record").click()'); await sleep(500);
+    const got = await js('tab(0,2,3)[0]');
+    assert(got === '60/4 62/8 64/8 65/2', `wrote ${got}`);
+    assert((await js('notes(0,2,3).map(n => n.dynamics)')).every(d => d === 7), 'fixed dynamics');
+    return got;
+  }),
+
+  audio: () => {
+    // 96 bpm eighths and quarters; Chrome loops the file, so only order and rhythm are known
+    const beat = 60 / 96, line = [[0, 1, 52], [1, 1, 57], [2, 0.5, 60], [2.5, 0.5, 62], [3, 1, 64], [4, 1, 67], [5, 1, 69], [6, 2, 55]];
+    const tone = pluck(line.map(([at, length, p]) => ({ at: at * beat, length: length * beat * 0.92, pitches: [p], gain: 0.8 })), 48000);
+    const samples = new Float32Array(Math.round(8 * beat * 48000)); samples.set(tone.subarray(0, samples.length));
+    return browser('audio recording', { wav: wav(samples, 48000) }, '', async ({ js, until, shot }) => {
+      await js('document.getElementById("enableAudio").click()'); await until('document.querySelector("#source optgroup[label=Audio] option")');
+      await js('pick("source", document.querySelector("#source optgroup[label=Audio] option").value); pick("grid","16"); bar(2)');
+      await js('document.getElementById("record").click()');
+      await until('document.body.classList.contains("recording")'); await sleep(9000); await shot('audio-recording');
+      await js('document.getElementById("record").click()'); await sleep(800); await shot('audio-recorded');
+      const heard = await js('notes(0,2).map(n => n.realValue)');
+      const cycle = line.map(l => l[2]), start = cycle.indexOf(heard[1]) - 1 + cycle.length;
+      assert(heard.length >= 7, `too few notes: ${heard}`);
+      assert(heard.slice(1).every((p, i) => p === cycle[(start + 1 + i) % cycle.length]), `heard ${heard}`);
+      return `${heard.join(' ')} -> ${(await js('tab(0,2,5)')).join(' | ')}`;
+    });
+  },
+
+  file: () => !process.env.GP_FILE ? console.log('skip file: set GP_FILE') : browser('Guitar Pro file', {}, '', async ({ js, until, shot, send }) => {
+    const { result } = await send('Runtime.evaluate', { expression: 'document.getElementById("file")' });
+    await send('DOM.setFileInputFiles', { files: [process.env.GP_FILE], objectId: result.result.objectId });
+    await until('guitarBro.api.score.title !== "Bro, Press Record" && document.querySelectorAll(".track").length === guitarBro.api.score.tracks.length'); await sleep(2500); await shot('file');
+    const n = await js('guitarBro.api.score.tracks.length'), pedals = [];
+    for (let i = 0; i < n; i++) { await js(`document.querySelectorAll('.track')[${i}].click()`); pedals.push(await js('document.querySelectorAll(".pedal").length')); }
+    assert(pedals.some(Boolean), 'no effects read');
+    return `${n} tracks, effects per track (master included): ${pedals.join(' ')}`;
+  }),
+};
+
+const wanted = process.argv.slice(2);
+await Promise.all(Object.entries(scenarios).filter(([k]) => !wanted.length || wanted.includes(k)).map(([, run]) => run()));
+server.close();

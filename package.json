@@ -1,0 +1,23 @@
+{
+  "name": "guitarbro",
+  "version": "0.1.0",
+  "description": "Light, open tablature editor that writes the tab while you play (MIDI or audio)",
+  "license": "MPL-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "e2e": "node test/e2e/run.mjs"
+  },
+  "dependencies": {
+    "@coderline/alphatab": "^1.9.0"
+  },
+  "devDependencies": {
+    "@coderline/alphatab-vite": "^1.9.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

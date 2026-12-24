@@ -1,0 +1,65 @@
+# GuitarBro
+
+A light, open tablature editor that **writes the tab while you play**, from a MIDI instrument or straight from your guitar.
+It runs in the browser, uses one runtime dependency ([alphaTab](https://alphatab.net)), and nothing you open or record leaves your computer.
+
+> Early demo. Expect rough edges.
+
+## What it does
+
+- Opens Guitar Pro 3 to 8 files and MusicXML, saves `.gp`
+- Plays at 0.5x, 0.75x, 0.8x, 0.9x, 1x or any custom speed, with optional metronome and count-in
+- Records while the other tracks play, from a MIDI or audio input
+  - rhythm quantized to 1/8, 1/16, 1/32 or 1/64
+  - dynamics fixed (ppp to fff) or detected, with adjustable sensitivity
+  - fingering chosen to keep the hand still; every take is a single undo step
+- Basic editing: frets, lengths, dots, dynamics, hammer-on, bend, vibrato, palm mute, let ring, dead notes. Bars always stay complete
+- Track and bar navigator with mute, solo and volume
+- Shows the amp and pedal chain stored in Guitar Pro 7 and 8 files
+
+Experimental: chords from audio, bend and vibrato detection.
+
+## Run it
+
+Needs [Node.js](https://nodejs.org) 22.12 or later and Chrome or Edge.
+
+```sh
+npm install
+npm run dev
+```
+
+Open **Settings**, allow MIDI or audio input, choose the source, select a track and a bar, then press **Rec**.
+If notes land late, raise the latency compensation. Use headphones when recording through a microphone.
+
+| Key | Action |
+| --- | --- |
+| Arrows | Move between beats and strings |
+| 0-9 | Fret |
+| + / - / . | Shorter, longer, dotted |
+| X, Delete | Dead note, remove note |
+| Space, R, M | Play, record, metronome |
+| Ctrl+Z, Ctrl+Y, Ctrl+S | Undo, redo, save |
+
+## Known limits
+
+- Effects are shown, not applied to the sound yet
+- Amp and pedal settings are lost when saving, so GuitarBro always saves a copy
+- Effects can be read only from `.gp` files, not `.gp5` or `.gpx`
+- While recording, notes appear in a live strip and reach the score when you stop
+- Recording replaces the bars you played in and leaves silent bars untouched
+- No triplets when recording; drum tracks are view only
+- Octave doublings inside chords may be missed from audio
+
+## Development
+
+```sh
+npm test                    # unit tests
+npm run build && npm run e2e   # drives a real headless Chrome (Node 22.18+)
+```
+
+`src/core` is pure logic (quantizing, dynamics, fingering, audio analysis), `src/input` the devices, `src/score` the score model, `src/ui` the interface.
+
+## License
+
+[MPL-2.0](LICENSE). alphaTab is MPL-2.0; it ships the Bravura font (SIL OFL) and the Sonivox sound font (Apache 2.0).
+Guitar Pro is a trademark of Arobas Music, which is not affiliated with this project.

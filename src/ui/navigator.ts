@@ -1,0 +1,107 @@
+import type * as alphaTab from '@coderline/alphatab';
+import { $, el, press } from './dom';
+
+const ROW = 28, HEAD = 22, CELL = 26;
+type Track = alphaTab.model.Track;
+
+const PALETTE = ['#ff7a3d', '#6fb3d9', '#79c48a', '#d9b45b', '#b583d6', '#d97a92', '#5fc4b8', '#9aa7e0'];
+
+export interface NavigatorHandlers {
+  select(track: number, bar: number | null): void;
+  mute(track: Track, on: boolean): void;
+  solo(track: Track, on: boolean): void;
+  volume(track: Track, value: number): void;
+}
+
+/** Bottom overview: one row per track, one cell per bar. */
+export class Navigator {
+  private score: alphaTab.model.Score | null = null;
+  private track = 0;
+  private bar = 0;
+  private playing = -1;
+  private readonly canvas = $<HTMLCanvasElement>('bars');
+
+  constructor(private readonly on: NavigatorHandlers) {
+    this.canvas.addEventListener('click', e => {
+      if (!this.score) return;
+      const bar = Math.floor(e.offsetX / CELL), track = Math.floor((e.offsetY - HEAD) / ROW);
+      if (bar < this.score.masterBars.length) on.select(Math.max(0, Math.min(this.score.tracks.length - 1, track < 0 ? this.track : track)), bar);
+    });
+  }
+
+  /** The file's colours, unless every track shares the default one. */
+  private color(t: Track) {
+    const plain = new Set(this.score!.tracks.map(x => x.color.rgba)).size === 1;
+    return plain ? PALETTE[t.index % PALETTE.length] : t.color.rgba;
+  }
+
+  load(score: alphaTab.model.Score) {
+    this.score = score;
+    $('tracks').replaceChildren(...score.tracks.map(t => {
+      const info = t.playbackInfo;
+      const flag = (label: string, title: string, key: 'isMute' | 'isSolo', apply: (on: boolean) => void) => {
+        const b = el('button', { className: 'mini toggle', textContent: label, title });
+        b.setAttribute('aria-label', `${title} ${t.name}`);
+        press(b, info[key]);
+        b.onclick = e => { e.stopPropagation(); info[key] = !info[key]; press(b, info[key]); apply(info[key]); };
+        return b;
+      };
+      const volume = el('input', { type: 'range', min: '0', max: '16', value: String(info.volume), title: 'Volume' });
+      volume.setAttribute('aria-label', `Volume ${t.name}`);
+      volume.onclick = e => e.stopPropagation();
+      volume.oninput = () => this.on.volume(t, Number(volume.value));
+      const row = el('div', { className: 'track' },
+        el('button', { className: 'name', textContent: `${t.index + 1}. ${t.name}`, title: t.name }),
+        flag('M', 'Mute', 'isMute', v => this.on.mute(t, v)), flag('S', 'Solo', 'isSolo', v => this.on.solo(t, v)), volume);
+      row.style.setProperty('--c', this.color(t));
+      row.onclick = () => this.on.select(t.index, null);
+      return row;
+    }));
+    this.draw();
+  }
+
+  update(track: number, bar: number) { this.track = track; this.bar = bar; this.draw(); }
+
+  playhead(bar: number) {
+    if (bar === this.playing) return;
+    this.playing = bar;
+    this.draw();
+    const box = $('barsScroll'), x = bar * CELL;
+    if (bar >= 0 && (x < box.scrollLeft || x > box.scrollLeft + box.clientWidth - CELL * 2)) box.scrollLeft = x - CELL * 2;
+  }
+
+  draw() {
+    const { score, canvas } = this;
+    if (!score) return;
+    [...$('tracks').children].forEach((r, i) => r.classList.toggle('on', i === this.track));
+    const w = score.masterBars.length * CELL, h = HEAD + score.tracks.length * ROW, dpr = Math.min(devicePixelRatio, 32000 / w);
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
+    const g = canvas.getContext('2d')!;
+    g.scale(dpr, dpr);
+    g.font = '11px "Segoe UI", sans-serif';
+    g.textBaseline = 'middle';
+    score.masterBars.forEach((m, i) => {
+      g.fillStyle = m.section ? '#ff7a3d' : '#b3a697';
+      if (m.section) g.fillRect(i * CELL, 0, 2, HEAD);
+      if (i % 4 === 0 || m.section) g.fillText(String(i + 1), i * CELL + 5, HEAD / 2);
+    });
+    score.tracks.forEach((t, r) => {
+      const color = this.color(t);
+      const y = HEAD + r * ROW;
+      if (r === this.track) { g.fillStyle = '#3a2c21'; g.fillRect(0, y, w, ROW); }
+      for (let i = 0; i < score.masterBars.length; i++) {
+        const filled = t.staves.some(s => s.bars[i] && !s.bars[i].isRestOnly);
+        g.globalAlpha = filled ? 1 : 0.16;
+        g.fillStyle = filled ? color : '#f1e9df';
+        g.beginPath();
+        g.roundRect(i * CELL + 2, y + 4, CELL - 4, ROW - 8, 3);
+        g.fill();
+      }
+      g.globalAlpha = 1;
+    });
+    g.strokeStyle = '#f1e9df'; g.lineWidth = 2;
+    g.strokeRect(this.bar * CELL + 1, HEAD + this.track * ROW + 2, CELL - 2, ROW - 4);
+    if (this.playing >= 0) { g.fillStyle = 'rgba(255,122,61,.35)'; g.fillRect(this.playing * CELL, 0, CELL, h); }
+  }
+}

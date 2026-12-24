@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.idea/
+*.iml
+*.log
+# Never commit personal tabs
+*.gp
+*.gp[345x]
+# Copied from alphaTab at build time
+public/font/
+public/soundfont/
