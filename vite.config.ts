@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { alphaTab } from '@coderline/alphatab-vite';
 import { defineConfig } from 'vitest/config';
 
@@ -11,10 +12,13 @@ const offline = () => ({
   apply: 'build' as const,
   generateBundle(this: { emitFile(f: object): void }, _: unknown, bundle: Record<string, unknown>) {
     const files = [...STATIC, ...Object.keys(bundle).filter(f => f.startsWith('assets/'))];
-    const version = createHash('sha256').update(files.join()).digest('hex').slice(0, 10);
+    // names in assets/ change with their content, the others need a look inside
+    const hash = createHash('sha256').update(files.join());
+    for (const f of ['index.html', ...STATIC.slice(1).map(x => `public/${x}`)]) if (existsSync(f)) hash.update(readFileSync(f));
+    const version = hash.digest('hex').slice(0, 10);
     this.emitFile({ type: 'asset', fileName: 'sw.js', source: `const CACHE = 'guitarbro-${version}';
 const FILES = ${JSON.stringify(files)};
-self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: f.startsWith('assets/') ? 'default' : 'no-cache' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
   .then(keys => Promise.all(keys.filter(k => k.startsWith('guitarbro-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
