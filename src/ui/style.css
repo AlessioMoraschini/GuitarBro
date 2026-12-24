@@ -15,6 +15,8 @@ label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted)
 button, select, input:not([type=range], [type=checkbox]) { font: inherit; color: var(--text); background: var(--field); border: 1px solid transparent; border-radius: 3px; padding: 2px 8px; height: 24px; }
 input:not([type=range], [type=checkbox]) { user-select: text; }
 select { padding: 0 4px; }
+.button { display: inline-grid; place-items: center; height: 24px; padding: 0 8px; border-radius: 3px; color: var(--text); text-decoration: none; }
+.button:hover { background: #33363b; }
 button { cursor: pointer; background: transparent; }
 button:hover:not(:disabled) { background: #33363b; }
 button:disabled, select:disabled { opacity: .35; cursor: default; }
@@ -39,6 +41,7 @@ body.recording #record { background: var(--rec); color: #17181a; }
 main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto; }
 #scroll { grid-area: 1 / 1; overflow: auto; background: var(--page); }
 #score { position: relative; min-height: 100%; color: var(--ink); }
+.at-selection div { background: rgba(224, 138, 74, .24); }
 .at-cursor-bar { background: rgba(224, 138, 74, .08); }
 .at-cursor-beat { background: var(--accent); width: 2px; }
 .at-highlight * { fill: var(--accent); stroke: var(--accent); }
@@ -102,7 +105,8 @@ legend { padding: 0 8px 0 0; font-weight: 600; }
 #scales p { margin: 4px 9px; color: var(--muted); }
 .scale { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 0 9px; border-radius: 0; line-height: 20px; height: 22px; text-align: left; white-space: nowrap; }
 .scale[aria-pressed=true] { background: #3a3d43; color: var(--accent); }
-.scale small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.scale b { width: 34px; flex: none; text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+.scale small { flex: 1; min-width: 0; text-align: right; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .board { min-height: 0; display: flex; flex-direction: column; min-width: 0; }
 .tools { display: flex; align-items: center; gap: 10px; padding: 3px 8px; white-space: nowrap; overflow: hidden; }
 .key { color: var(--muted); }

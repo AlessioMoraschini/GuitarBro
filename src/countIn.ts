@@ -65,8 +65,3 @@ export class CountIn {
   }
 }
 
-/** Two notes on the chosen output, for the settings test. */
-export async function playTestSound(output: string, volume: number) {
-  const ctx = await openContext(output);
-  [0, 0.25, 0.5].forEach((t, i) => click(ctx, ctx.currentTime + 0.05 + t, i === 2, volume));
-}

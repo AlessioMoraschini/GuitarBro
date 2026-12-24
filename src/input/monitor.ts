@@ -1,6 +1,22 @@
 import { readPreset, type Region } from './soundfont';
 
-export interface MonitorOptions { program: number; output: string; volume: number }
+export interface MonitorOptions { program: number; output: string; volume: number; response: Response }
+
+/** Size of the audio buffer: smaller answers sooner, larger survives a busy computer. */
+export type Response = 'fastest' | 'fast' | 'safe' | 'safest';
+export const LATENCY_HINT: Record<Response, AudioContextLatencyCategory | number> = { fastest: 0, fast: 'interactive', safe: 0.04, safest: 0.1 };
+
+/** Milliseconds between a sound being made and leaving the device, as far as the browser knows. */
+export const outputDelay = (c: AudioContext) => ({ buffer: Math.round(c.baseLatency * 1000), device: Math.round((c.outputLatency || 0) * 1000) });
+
+/** Bends only what would clip. Unlike a compressor it adds no delay (Chrome's looks 6 ms ahead). */
+function softClip(context: AudioContext) {
+  const curve = Float32Array.from({ length: 2049 }, (_, i) => {
+    const x = (i / 1024 - 1) * 4, a = Math.abs(x);
+    return a < 0.7 ? x : Math.sign(x) * (0.7 + 0.29 * Math.tanh((a - 0.7) / 0.29));
+  });
+  return [new GainNode(context, { gain: 0.25 }), new WaveShaperNode(context, { curve })] as const;
+}
 interface Voice { sources: AudioBufferSourceNode[]; envelope: GainNode[]; release: number }
 
 let soundFont: Promise<ArrayBuffer> | null = null;
@@ -18,22 +34,48 @@ export async function routeTo(context: AudioContext, output: string) {
   if (target.setSinkId && (target.sinkId ?? '') !== output) await target.setSinkId(output).catch(() => {});
 }
 
+/** Plays two clicks the way your notes are played and reports the delay of that route. */
+export async function measureDelay(output: string, response: Response, volume: number) {
+  const context = new AudioContext({ latencyHint: LATENCY_HINT[response] });
+  try {
+    await routeTo(context, output);
+    await context.resume();
+    for (const at of [0.1, 0.4]) {
+      const tone = new OscillatorNode(context, { frequency: 880 }), gain = new GainNode(context, { gain: 0 });
+      gain.gain.setValueAtTime(volume * 0.4, context.currentTime + at);
+      gain.gain.exponentialRampToValueAtTime(0.0005, context.currentTime + at + 0.08);
+      tone.connect(gain).connect(context.destination);
+      tone.start(context.currentTime + at);
+      tone.stop(context.currentTime + at + 0.09);
+    }
+    await new Promise(r => setTimeout(r, 900)); // the device needs a moment to report
+    return outputDelay(context);
+  } finally { void context.close(); }
+}
+
 /** Plays incoming MIDI notes at once with the sound of the track, beside the player. */
 export class Monitor {
-  private readonly context = new AudioContext({ latencyHint: 'interactive' });
-  private readonly master = this.context.createGain();
+  private readonly context: AudioContext;
+  private readonly master: GainNode;
   private readonly buffers = new Map<Region, AudioBuffer>();
   private readonly voices = new Map<number, Voice>();
   private regions: Region[] = [];
   private bendCents = 0;
 
+  private constructor(response: Response) {
+    this.context = new AudioContext({ latencyHint: LATENCY_HINT[response] });
+    this.master = this.context.createGain();
+  }
+
   static async open(options: MonitorOptions) {
-    const m = new Monitor();
+    const m = new Monitor(options.response);
     try {
       m.regions = await loadPreset(options.program);
       await routeTo(m.context, options.output);
-      // chords must not clip
-      m.master.connect(new DynamicsCompressorNode(m.context, { threshold: -10, ratio: 8, attack: 0.002 })).connect(m.context.destination);
+      const [drive, clip] = softClip(m.context);
+      m.master.connect(drive).connect(clip).connect(m.context.destination);
+      // ready before the first note, which would otherwise wait for them
+      for (const r of m.regions) m.buffer(r);
       m.volume = options.volume;
       void m.context.resume();
       return m;
@@ -44,18 +86,25 @@ export class Monitor {
   /** Sounding voices, for tests. */
   get active() { return this.voices.size; }
 
+  get delay() { return outputDelay(this.context); }
+
+  private buffer(r: Region) {
+    let buffer = this.buffers.get(r);
+    if (!buffer) {
+      buffer = this.context.createBuffer(1, r.samples.length, r.rate);
+      buffer.copyToChannel(r.samples, 0);
+      this.buffers.set(r, buffer);
+    }
+    return buffer;
+  }
+
   noteOn(pitch: number, velocity: number) {
     this.noteOff(pitch);
     const { context: ctx } = this, now = ctx.currentTime;
     const voice: Voice = { sources: [], envelope: [], release: 0.08 };
     for (const r of this.regions) {
       if (pitch < r.keys[0] || pitch > r.keys[1] || velocity < r.velocities[0] || velocity > r.velocities[1]) continue;
-      let buffer = this.buffers.get(r);
-      if (!buffer) {
-        buffer = ctx.createBuffer(1, r.samples.length, r.rate);
-        buffer.copyToChannel(r.samples, 0);
-        this.buffers.set(r, buffer);
-      }
+      const buffer = this.buffer(r);
       const source = new AudioBufferSourceNode(ctx, { buffer, loop: !!r.loop, loopStart: r.loop?.[0] ?? 0, loopEnd: r.loop?.[1] ?? 0, detune: this.bendCents });
       source.playbackRate.value = 2 ** (((pitch - r.rootKey) * 100 + r.tuneCents) / 1200);
       const envelope = ctx.createGain(), peak = r.gain * (velocity / 127) ** 2;

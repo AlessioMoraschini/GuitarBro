@@ -1,6 +1,6 @@
 import { TakeAnalyzer, type AnalysisOptions } from '../core/audioAnalysis';
 import type { NoteEvent } from '../core/types';
-import { Monitor, routeTo, type MonitorOptions } from './monitor';
+import { LATENCY_HINT, Monitor, routeTo, type MonitorOptions } from './monitor';
 
 export interface SourceInfo { id: string; kind: 'midi' | 'audio'; label: string }
 
@@ -152,7 +152,7 @@ async function openAudio(deviceId: string, options: AnalysisOptions, monitoring:
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { deviceId: { exact: deviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
   });
-  const context = new AudioContext({ latencyHint: 'interactive' });
+  const context = new AudioContext({ latencyHint: LATENCY_HINT[monitoring?.response ?? 'fast'] });
   const url = URL.createObjectURL(new Blob([CAPTURE_WORKLET], { type: 'text/javascript' }));
   try {
     await context.audioWorklet.addModule(url);

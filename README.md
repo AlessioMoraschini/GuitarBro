@@ -5,6 +5,8 @@ It runs in the browser, uses one runtime dependency ([alphaTab](https://alphatab
 
 **[Open GuitarBro](https://alessiomoraschini.github.io/GuitarBro/)** in Chrome or Edge. Press **Install app** to keep it as a desktop app that also works offline.
 
+User guide: [English](https://alessiomoraschini.github.io/GuitarBro/guide.html), [Italiano](https://alessiomoraschini.github.io/GuitarBro/guida.html)
+
 > Early demo. Expect rough edges.
 
 ## What it does
@@ -25,7 +27,8 @@ It runs in the browser, uses one runtime dependency ([alphaTab](https://alphatab
 
 Press **Scales**. No recording needed.
 
-- Finds the scales that fit a dragged part or the whole song, in one track or in all of them, and names the notes left out
+- Ranks the scales that fit the selected part, or the whole track when nothing is selected, by the share of playing time inside each scale; notes left out are listed. It can also look at all tracks together
+- Select by dragging or with Shift+click, on the score or on the bars below
 - Draws your instrument, whatever the track is: guitar in several tunings, bass or keyboard, seen by the player or in tab order
 - Shows the notes you play as you play them, and during playback the notes of the current bar
 - **Loop** repeats the part, **H** turns your own sound on and off
@@ -44,6 +47,7 @@ If notes land late, raise the latency compensation. Use headphones when recordin
 | + / - / . | Shorter, longer, dotted |
 | X, Delete | Dead note, remove note |
 | Space, R, M, L | Play, record, metronome, loop |
+| Drag, Shift+click, Esc | Select a part, clear the selection |
 | N, H | Scales panel, hear yourself |
 | Ctrl+Z, Ctrl+Y, Ctrl+S | Undo, redo, save |
 

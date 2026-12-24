@@ -21,6 +21,13 @@ describe('scales', () => {
     const m = matchScales([60, 61, 62, 63, 64, 65, 66, 67].map(pitch => ({ pitch, ticks: 480 })))[0];
     expect(m.outside.length).toBeGreaterThan(0);
   });
+  it('ranks by the share of music inside the scale', () => {
+    const heard = [...[57, 60, 62, 64, 67, 69].map(pitch => ({ pitch, ticks: 900 })), { pitch: 61, ticks: 600 }];
+    const all = matchScales(heard), best = all.find(m => m.root === 9 && m.name === 'minor pentatonic')!;
+    expect(best.percent).toBe(90);
+    expect(best.outside).toEqual([1]);
+    expect(all.every((m, i) => !i || m.percent <= all[i - 1].percent)).toBe(true);
+  });
   it('survives an empty selection', () => expect(matchScales([])).toEqual([]));
 });
 

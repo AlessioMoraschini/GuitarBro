@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { alphaTab } from '@coderline/alphatab-vite';
 import { defineConfig } from 'vitest/config';
 
-const STATIC = ['./', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'font/Bravura.woff2', 'soundfont/sonivox.sf2'];
+const STATIC = ['./', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'font/Bravura.woff2', 'soundfont/sonivox.sf2',
+  'guide.html', 'guida.html', 'guide/guide.css', ...['main', 'record', 'scales', 'settings'].map(n => `guide/${n}.png`)];
 
 /** Writes a service worker that knows this build's files, so the installed app works offline. */
 const offline = () => ({
@@ -20,7 +21,7 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;
   // the page itself comes from the network when possible, so updates arrive at the next opening
   e.respondWith(e.request.mode === 'navigate'
-    ? fetch(e.request).catch(() => caches.match('./'))
+    ? fetch(e.request).catch(async () => await caches.match(e.request) ?? caches.match('./'))
     : caches.match(e.request).then(hit => hit ?? fetch(e.request)));
 });
 ` });

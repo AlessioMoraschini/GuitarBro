@@ -80,7 +80,7 @@ window.notes = (track, from = 0, to = 99) => guitarBro.api.score.tracks[track].s
 window.pick = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('change')); };
 window.bar = n => { const c = document.getElementById('bars').getBoundingClientRect(); document.getElementById('bars').dispatchEvent(new MouseEvent('click', { clientX: c.left + n * 20 + 10, clientY: c.top + 25, bubbles: true })); };`;
 
-const FAKE_MIDI = `(() => { const input = new EventTarget(); Object.assign(input, { id: 'k1', name: 'Fake keys', state: 'connected', open: async () => input });
+const FAKE_MIDI = `(() => { const input = new EventTarget(); Object.assign(input, { id: 'k1', name: 'MIDI keyboard', state: 'connected', open: async () => input });
   navigator.requestMIDIAccess = async () => ({ inputs: new Map([['k1', input]]) });
   window.midi = (...data) => { const e = new Event('midimessage'); Object.defineProperty(e, 'data', { value: data }); Object.defineProperty(e, 'timeStamp', { value: performance.now() }); input.dispatchEvent(e); }; })();`;
 
@@ -226,13 +226,14 @@ const scenarios = {
     await js('document.getElementById("enableAudio").click()'); await until('document.getElementById("audioState").textContent.startsWith("Allowed")');
     await js('pick("defaultSource","midi:k1"); document.getElementById("testInput").click()'); await sleep(300);
     assert((await text('testText')).startsWith('No signal'), await text('testText'));
-    await js('midi(0x90, 60, 93)'); await sleep(100);
-    assert(await text('testText') === 'C4, velocity 93', await text('testText'));
+    await js('midi(0x90, 60, 93)'); await until('document.getElementById("testText").textContent === "C4, velocity 93"', 1000);
     await js('pick("defaultSource", document.querySelector("#defaultSource optgroup[label=Audio] option").value)');
     assert(await text('testInput') === 'Test input', 'test must stop when the source changes');
     await js('document.getElementById("testInput").click()'); await until('/dB.*A2/.test(document.getElementById("testText").textContent)', 6000); await shot('settings');
     const heard = await text('testText');
-    await js('document.getElementById("testOutput").click(); document.querySelector("#settings .primary").click()'); await sleep(200);
+    await js('document.getElementById("testOutput").click()'); await until('/^Delay \\d+ ms/.test(document.getElementById("delay").textContent)', 4000);
+    await js('pick("response", "safest")'); await until('/^Delay \\d{3} ms/.test(document.getElementById("delay").textContent)', 4000);
+    await js('document.querySelector("#settings .primary").click()'); await sleep(200);
     assert(await text('testInput') === 'Test input', 'test must stop with the dialog');
     return `${before.join(' / ')} -> ${heard}`;
   }),
@@ -250,22 +251,34 @@ const scenarios = {
     await send('Page.reload'); await sleep(500); await until('window.guitarBro?.api.isReadyForPlayback && guitarBro.api.boundsLookup');
   }),
 
-  scales: () => browser('scales of a selection, live notes on neck and keyboard', {}, FAKE_MIDI + SPEAKER, async ({ js, until, idle, shot }) => {
+  scales: () => browser('scales of a selection, live notes on neck and keyboard', {}, FAKE_MIDI + SPEAKER, async ({ js, until, idle, shot, send, key }) => {
     await js('document.getElementById("enableMidi").click()'); await until('document.querySelector("#source option[value=\'midi:k1\']")');
     await js('pick("source","midi:k1"); document.getElementById("neckToggle").click()'); await until('document.getElementById("listening").textContent === "Listening"');
     const from = () => js('document.getElementById("neckFrom").textContent');
     const top = () => js('document.querySelector(".scale").textContent');
-    assert((await from()).includes('whole song'), await from());
-    const whole = await top(); assert(whole.startsWith('E minor'), `song scale: ${whole}`);
+    assert(await from() === 'whole track', await from());
+    await js('pick("scaleFrom", "all")'); const whole = await top(); assert(whole.startsWith('E minor') && whole.endsWith('95%'), `song scale: ${whole}`);
     await js('pick("scaleFrom", "track")');
     // drag over the first bar of the bass, E and G only
     await js('document.querySelectorAll(".track")[2].querySelector(".name").click()'); await idle(); await sleep(600);
-    await js(`(() => { const a = guitarBro.api, beats = a.score.tracks[2].staves[0].bars[0].voices[0].beats, r = document.getElementById('score').getBoundingClientRect();
-      const at = b => { const x = a.boundsLookup.findBeats(b).at(-1); return { clientX: r.left + x.onNotesX, clientY: r.top + x.barBounds.visualBounds.y + 10, bubbles: true, button: 0, buttons: 1 }; };
-      const p = at(beats[0]), q = at(beats.at(-1)), hit = o => document.elementFromPoint(o.clientX, o.clientY);
-      hit(p).dispatchEvent(new MouseEvent('mousedown', p)); hit(q).dispatchEvent(new MouseEvent('mousemove', q)); hit(q).dispatchEvent(new MouseEvent('mouseup', q)); })()`);
-    await sleep(300);
-    assert((await from()).includes('part of bar 1'), `selection: ${await from()}`);
+    const at = (bar, beat) => js(`(() => { const a = guitarBro.api, x = a.boundsLookup.findBeats(a.score.tracks[2].staves[0].bars[${bar}].voices[0].beats.at(${beat})).at(-1), r = document.getElementById('score').getBoundingClientRect();
+      return [r.left + x.onNotesX, r.top + x.barBounds.visualBounds.y + 10]; })()`);
+    const mouse = (type, [x, y], modifiers = 0) => send('Input.dispatchMouseEvent', { type, x, y, modifiers, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    const click = async (p, modifiers) => { await mouse('mousePressed', p, modifiers); await mouse('mouseReleased', p, modifiers); await sleep(200); };
+    const drag = async (p, q) => { await mouse('mousePressed', p); for (let k = 1; k <= 6; k++) await mouse('mouseMoved', [p[0] + (q[0] - p[0]) * k / 6, p[1] + (q[1] - p[1]) * k / 6]); await mouse('mouseReleased', q); await sleep(200); };
+    const painted = () => js('(() => { const d = document.querySelector(".at-selection div"); return !!d && getComputedStyle(d).backgroundColor !== "rgba(0, 0, 0, 0)" && d.getBoundingClientRect().width > 20; })()');
+    await click(await at(1, 0)); await click(await at(3, -1), 8);
+    assert(await from() === 'bars 2 to 4' && await painted(), `shift+click: ${await from()}`);
+    await shot('selection');
+    await js('document.querySelectorAll(".track")[1].querySelector(".name").click()'); const t0 = Date.now(); await idle(); assert(Date.now() - t0 < 3000, 'drawing got stuck'); await sleep(400);
+    assert(await from() === 'bars 2 to 4' && await painted(), `selection must survive a track change: ${await from()}, painted ${await painted()}, ${await js('document.querySelector(".at-selection").innerHTML')}`);
+    await js('document.querySelectorAll(".track")[2].querySelector(".name").click()'); await idle(); await sleep(400);
+    await key('Escape'); assert(await from() === 'whole track' && !(await painted()), 'Esc clears');
+    await click(await at(1, 0)); await js('(() => { const c = document.getElementById("bars"), r = c.getBoundingClientRect(); c.dispatchEvent(new MouseEvent("click", { shiftKey: true, clientX: r.left + 5 * 20 + 10, clientY: r.top + 25, bubbles: true })); })()');
+    assert(await from() === 'bars 2 to 6', `shift+click on bars: ${await from()}`);
+    await click(await at(1, 0)); assert(await from() === 'whole track', 'a click clears');
+    await drag(await at(0, 0), await at(0, -1));
+    assert(await from() === 'part of bar 1' && await painted(), `drag: ${await from()}`);
     assert((await top()).startsWith('E minor'), `scale: ${await top()}`);
     await js('midi(0x90, 45, 100); midi(0x90, 52, 100)'); await sleep(200);
     assert(JSON.stringify(await js('guitarBro.sounding()')) === '[45,52]', 'live notes');
@@ -326,6 +339,31 @@ const scenarios = {
     assert(await loudest() < 0.001, 'must be silent by default');
     await js('document.getElementById("monitor").click()'); await until('(guitarBro.sounding() ?? []).join() === "45"', 6000);
     assert(await loudest() > 0.01, 'input not heard');
+  }),
+
+  // writes the pictures of the user guide: GUIDE=public/guide npm run e2e -- guide
+  guide: () => !process.env.GUIDE ? console.log('skip guide: set GUIDE') : browser('guide pictures', {}, FAKE_MIDI + PERFORM, async ({ js, until, idle, send }) => {
+    const save = async name => writeFileSync(join(process.env.GUIDE, `${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+    await send('Emulation.setDeviceMetricsOverride', { width: 1500, height: 950, deviceScaleFactor: 1, mobile: false }); await sleep(800);
+    await js('document.getElementById("enableMidi").click()'); await until('document.querySelector("#source option[value=\'midi:k1\']")'); await js('pick("source","midi:k1"); bar(0)'); await sleep(400); await save('main');
+    await js('document.getElementById("openSettings").click(); document.getElementById("testInput").click()'); await sleep(500); await js('midi(0x90, 60, 93)'); await sleep(120); await save('settings');
+    await js('midi(0x80, 60, 0); document.querySelector("#settings .primary").click(); document.getElementById("countIn").click(); bar(2); document.getElementById("record").click()');
+    await js('perform(2 * 3840, [[0,.9,64,100],[1,.45,67,100],[1.5,.45,69,100],[2,.9,71,90],[3,.9,69,90],[4,.45,67,90],[4.5,.45,69,90],[5,.6,71,90]])'); await save('record');
+    await js('document.getElementById("record").click()'); await idle(); await sleep(400);
+    await js('for (const id of ["neckToggle", "loop"]) document.getElementById(id).click(); pick("scaleFrom", "all"); pick("neckInstrument", "guitar"); document.querySelectorAll(".track")[1].querySelector(".name").click()'); await idle();
+    await js('(() => { const s = guitarBro.api.score.tracks[1].staves[0]; guitarBro.api.highlightPlaybackRange(s.bars[0].voices[0].beats[0], s.bars[3].voices[0].beats[0]); guitarBro.api.applyPlaybackRangeFromHighlight(); })(); document.getElementById("play").click()');
+    await sleep(3200); await js('midi(0x90, 67, 100)'); await sleep(150); await save('scales');
+  }),
+
+  help: () => browser('guide pages', {}, '', async ({ js, until, send }) => {
+    if (!process.env.APP_URL?.includes('5199')) await until('navigator.serviceWorker.ready.then(r => !!r.active)');
+    const base = await js('new URL(".", location.href).href');
+    for (const page of ['guide.html', 'guida.html']) {
+      await send('Page.navigate', { url: base + page }); await until(`location.pathname.endsWith("${page}") && document.readyState === "complete"`);
+      const bad = await js('[...document.querySelectorAll("nav a[href^=\'#\']")].filter(a => !document.querySelector(a.hash)).map(a => a.hash).concat([...document.images].filter(i => !i.naturalWidth).map(i => i.src))');
+      assert(!bad.length, `${page}: ${bad}`);
+      assert(await js('document.documentElement.scrollWidth <= innerWidth'), `${page} scrolls sideways`);
+    }
   }),
 
   output: () => browser('output device', {}, '', async ({ js, until }) => {

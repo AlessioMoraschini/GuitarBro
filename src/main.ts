@@ -1,9 +1,10 @@
 import * as alphaTab from '@coderline/alphatab';
 import { DYNAMICS } from './core/dynamics';
-import { CountIn, learnStartDelay, playTestSound } from './countIn';
+import { CountIn, learnStartDelay } from './countIn';
 import type { Polyphony } from './core/audioAnalysis';
 import type { WrittenValue } from './core/quantize';
 import { enableAudio, enableMidi, inputAccess, listSources, onSourcesChanged, openSource, type Access, type InputSession } from './input/sources';
+import { measureDelay, type Response } from './input/monitor';
 import { prefs, setPref } from './preferences';
 import { Recorder } from './recorder';
 import * as edit from './score/editing';
@@ -59,7 +60,12 @@ const isPlaying = () => api.playerState === alphaTab.synth.PlayerState.Playing;
 
 // ---------- score ----------
 const navigator_ = new Navigator({
-  select: (t, bar) => { if (recorder || preparing) return; selectTrack(t, bar ?? cursor?.beat.voice.bar.index ?? 0); if (bar !== null) seek(bar); },
+  select: (t, bar) => { if (recorder || preparing) return; selectTrack(t, bar ?? cursor?.beat.voice.bar.index ?? 0); if (bar !== null) { clearSelection(); seek(bar); } },
+  extend: bar => {
+    const s = staff(), here = cursor?.beat.voice.bar.index ?? 0;
+    if (recorder || preparing || !s) return;
+    selectBeats(s.bars[Math.min(here, bar)].voices[0].beats[0], s.bars[Math.max(here, bar)].voices[0].beats.at(-1)!);
+  },
   mute: (t, on) => api.changeTrackMute([t], on),
   solo: (t, on) => api.changeTrackSolo([t], on),
   volume: (t, v) => { const base = t.playbackInfo.volume || 1; api.changeTrackVolume([t], v / base); },
@@ -114,6 +120,7 @@ function drawn() {
 }
 function draw(render: () => void) {
   drawing = true;
+  unmark();
   clearTimeout(drawingTimer);
   drawingTimer = window.setTimeout(drawn, 5000); // never lock the editor if a drawing gets lost
   render();
@@ -179,16 +186,58 @@ function placeCaret() {
   Object.assign(caret.style, { left: `${x - 9}px`, top: `${y - 9}px`, width: '18px', height: '18px' });
 }
 
+// ---------- selection ----------
+function selectBeats(from: alphaTab.model.Beat, to: alphaTab.model.Beat) {
+  api.highlightPlaybackRange(from, to);
+  api.applyPlaybackRangeFromHighlight();
+}
+/** alphaTab keeps marking its last two beats and fails if they are no longer on screen; a single beat marks nothing. */
+function unmark() {
+  if (cursor) api.highlightPlaybackRange(cursor.beat, cursor.beat);
+}
+function clearSelection() {
+  if (!range) return;
+  unmark();
+  api.playbackRange = null;
+}
+/** Edits and track changes replace the beats on screen: mark the same stretch of music again. */
+let restoring = false;
+function restoreSelection() {
+  restoring = false;
+  if (drawing) return;
+  const beats = range && staff()?.bars.flatMap(b => b.voices[0].beats).filter(inRange);
+  if (!beats?.length) return;
+  restoring = true;
+  api.highlightPlaybackRange(beats[0], beats[beats.length - 1]);
+  restoring = false;
+}
+const inRange = (b: alphaTab.model.Beat) => !range || (b.absoluteDisplayStart >= range.from && b.absoluteDisplayStart < range.to);
+
+let extendTo: alphaTab.model.Beat | null = null;
+let shift = false;
 let clickY = 0;
-$('score').addEventListener('mousedown', e => { clickY = e.clientY - $('score').getBoundingClientRect().top; }, true);
+$('score').addEventListener('mousedown', e => { clickY = e.clientY - $('score').getBoundingClientRect().top; shift = e.shiftKey; }, true);
 api.beatMouseDown.on(beat => {
   if (recorder || preparing) return;
+  extendTo = shift ? beat : null;
+  if (shift) return;
   const s = beat.voice.bar.staff, box = tabBounds(beat)?.barBounds.visualBounds;
   const n = s.tuning.length;
   setCursor(beat, box && n > 1 ? n - Math.round(((clickY - box.y) / box.h) * (n - 1)) : 1);
 });
-api.noteMouseDown.on(note => { if (!recorder && !preparing && note.isStringed) setCursor(note.beat, note.string); });
-api.postRenderFinished.on(() => { placeCaret(); drawn(); });
+// alphaTab ends its own click first, which clears the selection
+addEventListener('mouseup', () => setTimeout(() => {
+  if (extendTo && cursor && extendTo !== cursor.beat) selectBeats(cursor.beat, extendTo);
+  extendTo = null;
+}));
+api.noteMouseDown.on(note => { if (!shift && !recorder && !preparing && note.isStringed) setCursor(note.beat, note.string); });
+api.postRenderFinished.on(() => {
+  placeCaret();
+  restoring = true;
+  drawn();
+  // alphaTab tidies up its own marks right after this event
+  setTimeout(restoreSelection);
+});
 
 let typed = { fret: 0, at: 0, key: '' };
 function typeFret(digit: number) {
@@ -352,7 +401,7 @@ async function startRecording() {
       source: prefs.source, grid: prefs.grid, dynamics: prefs.dynamics === 'auto' ? null : Number(prefs.dynamics), sensitivity: prefs.sensitivity,
       latency: prefs.latency, polyphony: prefs.polyphony, expression: prefs.expression, gate: prefs.gate, transpose: prefs.transpose, monitor: monitorOptions(),
     });
-    api.clearPlaybackRangeHighlight();
+    clearSelection();
     api.playbackRange = null;
     api.isLooping = false;
     seek(cursor?.beat.voice.bar.index ?? 0);
@@ -565,7 +614,7 @@ allow('enableAudio', enableAudio);
 const isAudioSource = () => prefs.source.startsWith('audio:');
 const monitorKey = () => (isAudioSource() ? 'monitorAudio' : 'monitorMidi');
 const monitorVolume = () => (prefs[monitorKey()] ? prefs.monitorVolume / 100 : 0);
-const monitorOptions = (program = track()?.playbackInfo.program ?? 29) => ({ program, output: prefs.output, volume: monitorVolume() });
+const monitorOptions = (program = track()?.playbackInfo.program ?? 29) => ({ program, output: prefs.output, volume: monitorVolume(), response: prefs.response });
 /** Takes effect at once, on whatever is listening. */
 function applyMonitor() {
   recorder?.setMonitorVolume(monitorVolume());
@@ -586,7 +635,7 @@ function myInstrument(): { open: number[]; program?: number } {
   if (key in INSTRUMENTS) return { open: instrumentStrings(key), program: INSTRUMENTS[key].program };
   return { open: s && edit.isWritable(s) ? edit.openStrings(s) : instrumentStrings('guitar') };
 }
-const musicStaves = () => (prefs.scaleFrom === 'all' ? api.score!.tracks : [track()!]).flatMap(t => t.staves).filter(s => !s.isPercussion);
+const musicStaves = () => (prefs.scaleScope === 'all' ? api.score!.tracks : [track()!]).flatMap(t => t.staves).filter(s => !s.isPercussion);
 
 /** Pitches of the bar being played, so the notes to aim for change with the music. */
 function showBar(bar: number | null) {
@@ -599,18 +648,18 @@ function showBar(bar: number | null) {
 function updateScales() {
   const s = staff();
   if (!prefs.neckOpen || !s) return;
-  const within = (b: alphaTab.model.Beat) => !range || (b.absoluteDisplayStart >= range.from && b.absoluteDisplayStart <= range.to);
-  const notes = musicStaves().flatMap(x => x.bars).flatMap(b => b.voices).flatMap(v => v.beats).filter(within)
+  const notes = musicStaves().flatMap(x => x.bars).flatMap(b => b.voices).flatMap(v => v.beats).filter(inRange)
     .sort((a, b) => a.absoluteDisplayStart - b.absoluteDisplayStart).flatMap(b => b.notes.filter(n => !n.isDead).map(n => ({ pitch: n.realValue, ticks: b.playbackDuration })));
-  const where = !range ? 'whole song, or drag a part' : range.bars[0] === range.bars[1] ? `part of bar ${range.bars[0]}` : `bars ${range.bars[0]} to ${range.bars[1]}`;
+  const where = !range ? prefs.scaleScope === 'all' ? 'whole song' : 'whole track' : range.bars[0] === range.bars[1] ? `part of bar ${range.bars[0]}` : `bars ${range.bars[0]} to ${range.bars[1]}`;
   neck.setMusic(notes, where, myInstrument().open);
 }
 api.playbackRangeHighlightChanged.on(({ startBeat: a, endBeat: b }) => {
+  if (restoring || drawing) return; // while redrawing, alphaTab drops marks on beats that are gone
   if (!a || !b) range = null;
   else {
     const [first, last] = a.absoluteDisplayStart <= b.absoluteDisplayStart ? [a, b] : [b, a];
     // a plain click is not a selection
-    range = first === last ? null : { from: first.absoluteDisplayStart, to: last.absoluteDisplayStart, bars: [first.voice.bar.index + 1, last.voice.bar.index + 1] };
+    range = first === last ? null : { from: first.absoluteDisplayStart, to: last.absoluteDisplayStart + edit.beatTicks(last), bars: [first.voice.bar.index + 1, last.voice.bar.index + 1] };
   }
   updateScales();
 });
@@ -621,7 +670,7 @@ async function updateListener() {
   const wanted = prefs.neckOpen && !recorder && !preparing && !test && prefs.source && s;
   const { open, program } = myInstrument();
   const monitor = monitorOptions(program);
-  const key = wanted ? JSON.stringify([prefs.source, prefs.gate, prefs.transpose, prefs.polyphony, monitor.program, monitor.output, open, sourceReady]) : '';
+  const key = wanted ? JSON.stringify([prefs.source, prefs.gate, prefs.transpose, prefs.polyphony, monitor.program, monitor.output, monitor.response, open, sourceReady]) : '';
   if (key === listenerKey) return;
   listenerKey = key;
   listener?.close();
@@ -663,7 +712,7 @@ bind('neckInstrument', () => prefs.neckInstrument, v => setPref('neckInstrument'
   void updateListener();
 });
 bind('neckSide', () => prefs.neckSide, v => setPref('neckSide', v as 'player' | 'tab'), () => { neck.lowOnTop = prefs.neckSide === 'player'; neck.draw(); });
-bind('scaleFrom', () => prefs.scaleFrom, v => setPref('scaleFrom', v as 'all' | 'track'), () => { shownBar = -1; updateScales(); });
+bind('scaleFrom', () => prefs.scaleScope, v => setPref('scaleScope', v as 'track' | 'all'), () => { shownBar = -1; updateScales(); });
 bind('neckLabels', () => prefs.neckLabels, v => setPref('neckLabels', v as 'names' | 'degrees'), () => { neck.labels = prefs.neckLabels; neck.draw(); });
 for (const id of ['gate', 'transpose', 'polyphony', 'output']) $(id).addEventListener('change', () => void updateListener());
 
@@ -701,7 +750,19 @@ $('testInput').onclick = async () => {
   } catch (e) { $('testText').textContent = `Could not open it: ${(e as Error).message}`; }
 };
 $<HTMLDialogElement>('settings').addEventListener('close', stopTest);
-$('testOutput').onclick = () => void playTestSound(prefs.output, prefs.volume / 100);
+async function testOutput() {
+  const button = $<HTMLButtonElement>('testOutput'), text = $('delay');
+  button.disabled = true;
+  text.textContent = 'Measuring';
+  try {
+    const { buffer, device } = await measureDelay(prefs.output, prefs.response, prefs.volume / 100);
+    const total = buffer + device;
+    text.textContent = `Delay ${total} ms${total > 60 ? ', too long to play along: is it Bluetooth?' : total > 30 ? ', you may feel it' : ''}`;
+  } catch (e) { text.textContent = `Could not play: ${(e as Error).message}`; }
+  button.disabled = false;
+}
+$('testOutput').onclick = () => void testOutput();
+bind('response', () => prefs.response, v => { setPref('response', v as Response); void updateListener(); void testOutput(); });
 
 $('openSettings').onclick = () => { void fillSources(); void fillOutputs(); $<HTMLDialogElement>('settings').showModal(); };
 
@@ -726,6 +787,7 @@ addEventListener('keydown', e => {
   if (target.matches('input[type=range]')) return;
   if (/^\d$/.test(e.key)) return whenDrawn(() => typeFret(Number(e.key)));
   const actions: Record<string, () => void> = {
+    Escape: clearSelection,
     ArrowLeft: () => step(-1), ArrowRight: () => step(1),
     ArrowUp: () => cursor && setCursor(cursor.beat, cursor.string + 1), ArrowDown: () => cursor && setCursor(cursor.beat, cursor.string - 1),
     Delete: () => onNote(edit.deleteNote), Backspace: () => onNote(edit.deleteNote),
@@ -735,6 +797,8 @@ addEventListener('keydown', e => {
   if (actions[e.key]) { e.preventDefault(); whenDrawn(actions[e.key]); }
 });
 addEventListener('beforeunload', e => { if (history.canUndo) e.preventDefault(); });
+
+if (navigator.language.startsWith('it')) $<HTMLAnchorElement>('guide').href = './guida.html';
 
 // ---------- installed app ----------
 type InstallPrompt = Event & { prompt(): Promise<void> };

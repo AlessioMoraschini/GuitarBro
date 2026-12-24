@@ -41,6 +41,7 @@
   <span class="group end">
     <button id="neckToggle" class="toggle" title="Matching scales and live notes on neck or keyboard (N)">Scales</button>
     <button id="install" hidden>Install app</button>
+    <a class="button" href="./guide.html" id="guide" target="_blank" rel="noopener">Guide</a>
     <button id="openSettings">Settings</button>
   </span>
 </header>
@@ -75,7 +76,7 @@
   <canvas id="live" hidden></canvas>
 </main>
 <section id="neck" aria-label="Scales and live notes" hidden>
-  <div class="side"><div class="from"><select id="scaleFrom" aria-label="Find scales in"><option value="all">All tracks</option><option value="track">This track</option></select><span id="neckFrom"></span></div><div id="scales"></div></div>
+  <div class="side"><div class="from"><select id="scaleFrom" aria-label="Find scales in"><option value="track">This track</option><option value="all">All tracks</option></select><span id="neckFrom"></span></div><div id="scales"></div></div>
   <div class="board">
     <div class="tools">
       <select id="neckInstrument" title="Your instrument" aria-label="Your instrument"></select>
@@ -109,7 +110,9 @@
   <fieldset><legend>Output</legend>
     <label>Device <select id="output"></select></label>
     <label>Volume <input id="volume" type="range" min="0" max="100"></label>
-    <div class="test"><button type="button" id="testOutput">Test output</button></div>
+    <label title="Size of the audio buffer behind Hear yourself">Response <select id="response"><option value="fastest">Fastest</option><option value="fast">Fast</option><option value="safe">Safe</option><option value="safest">Safest</option></select></label>
+    <div class="test"><button type="button" id="testOutput">Test output</button><output id="delay"></output></div>
+    <p>Response sets how soon you hear yourself. If the sound crackles, choose a safer one. Bluetooth always adds a long delay: use a cable.</p>
   </fieldset>
   <div class="row"><button value="close" class="primary">Done</button></div>
 </form></dialog>

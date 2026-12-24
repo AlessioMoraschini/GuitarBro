@@ -35,8 +35,8 @@ export class NeckPanel {
     $('neckFrom').textContent = from;
     $('scales').replaceChildren(...this.matches.map(m => {
       const missing = m.outside.map(pc => NOTE_NAMES[pc]).join(' ');
-      const b = el('button', { type: 'button', className: 'scale', title: missing ? `Notes outside this scale: ${missing}` : 'Holds every note' },
-        `${NOTE_NAMES[m.root]} ${m.name}`, el('small', {}, missing ? `not ${missing}` : ''));
+      const b = el('button', { type: 'button', className: 'scale', title: missing ? `${m.percent}% of the playing time is in this scale. Outside: ${missing}` : 'Every note is in this scale' },
+        `${NOTE_NAMES[m.root]} ${m.name}`, el('small', {}, missing ? `without ${missing}` : ''), el('b', {}, `${m.percent}%`));
       b.setAttribute('aria-pressed', String(m === this.chosen));
       b.onclick = () => {
         this.pinned = id(m);

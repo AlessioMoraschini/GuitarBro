@@ -8,6 +8,8 @@ const PALETTE = ['#c9804f', '#5f93b5', '#6a9f78', '#b39a55', '#9072ab', '#b06a7d
 
 export interface NavigatorHandlers {
   select(track: number, bar: number | null): void;
+  /** Shift+click: everything from the selected bar to this one. */
+  extend(bar: number): void;
   mute(track: Track, on: boolean): void;
   solo(track: Track, on: boolean): void;
   volume(track: Track, value: number): void;
@@ -25,7 +27,9 @@ export class Navigator {
     this.canvas.addEventListener('click', e => {
       if (!this.score) return;
       const bar = Math.floor(e.offsetX / CELL), track = Math.floor((e.offsetY - HEAD) / ROW);
-      if (bar < this.score.masterBars.length) on.select(Math.max(0, Math.min(this.score.tracks.length - 1, track < 0 ? this.track : track)), bar);
+      if (bar >= this.score.masterBars.length) return;
+      if (e.shiftKey) on.extend(bar);
+      else on.select(Math.max(0, Math.min(this.score.tracks.length - 1, track < 0 ? this.track : track)), bar);
     });
   }
 

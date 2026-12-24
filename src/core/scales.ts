@@ -24,15 +24,16 @@ const SCALES: { name: string; steps: number[]; common: number }[] = [
 ];
 
 export interface HeardNote { pitch: number; ticks: number }
-export interface ScaleMatch { root: number; name: string; steps: number[]; outside: number[]; score: number }
+export interface ScaleMatch { root: number; name: string; steps: number[]; outside: number[]; percent: number; score: number }
 
 export const scaleHas = (s: Pick<ScaleMatch, 'root' | 'steps'>, pitch: number) => s.steps.includes((pitch - s.root + 120) % 12);
 
 /**
- * Ranks scales by how much of the music they hold (weighted by duration), then by how strongly the
- * music leans on their root. Modes share the same notes, so the root is what tells them apart.
+ * Ranks scales by the share of the music they hold: time spent on notes in the scale against time
+ * spent outside. Equal shares are common (modes have the same notes), and there the root the music
+ * leans on decides.
  */
-export function matchScales(notes: HeardNote[], count = 12): ScaleMatch[] {
+export function matchScales(notes: HeardNote[], minPercent = 50): ScaleMatch[] {
   const total = notes.reduce((s, n) => s + n.ticks, 0);
   if (!total) return [];
   const weight = new Array<number>(12).fill(0);
@@ -49,6 +50,6 @@ export function matchScales(notes: HeardNote[], count = 12): ScaleMatch[] {
     const unused = steps.length - (used.length - outside.length);
     const fifth = steps.includes(7) ? weight[(root + 7) % 12] : 0;
     const score = lean[root] + fifth * 0.3 + common * 0.05 - missed * 4 - outside.length * 0.12 - unused * 0.05;
-    return { root, name, steps, outside, score };
-  })).flat().sort((a, b) => b.score - a.score).slice(0, count);
+    return { root, name, steps, outside, percent: Math.round((1 - missed) * 100), score };
+  })).flat().filter(m => m.percent >= minPercent).sort((a, b) => b.percent - a.percent || b.score - a.score);
 }

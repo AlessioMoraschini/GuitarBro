@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GuitarBro user guide</title>
+<link rel="icon" href="./icon.svg"><link rel="stylesheet" href="./guide/guide.css">
+</head>
+<body>
+<nav aria-label="Contents">
+  <a class="top" href="./">Open GuitarBro</a>
+  <a class="lang" href="./guida.html" lang="it">Italiano</a>
+  <a href="#start">First steps</a><a href="#screen">The screen</a><a href="#files">Files</a><a href="#play">Playback</a><a href="#select">Selecting a part</a><a href="#edit">Editing</a><a href="#record">Recording</a><a href="#hear">Hearing yourself</a><a href="#scales">Scales and improvising</a><a href="#effects">Effects</a><a href="#settings">Settings</a><a href="#keys">Keyboard shortcuts</a><a href="#trouble">When something is wrong</a><a href="#limits">Current limits</a>
+</nav>
+<main>
+<h1>GuitarBro user guide</h1>
+<p>GuitarBro is a tablature editor that writes the tab while you play, from a MIDI instrument or from your guitar. It is also a place to improvise: it finds the scales that fit a song and shows them on your instrument, together with the notes you are playing.</p>
+<p>Your files and recordings stay on your computer. Nothing is uploaded.</p>
+<img src="./guide/main.png" alt="GuitarBro with the demo tab open" width="1500" height="950">
+
+<h2 id="start">First steps</h2>
+<ol>
+<li>Open GuitarBro in Chrome or Edge. Other browsers may lack MIDI or the choice of output device.</li>
+<li>Press <b>Install app</b> to keep it as a desktop app. It then opens in its own window and works offline. If the button is missing, the app is already installed or the browser cannot install it.</li>
+<li>Press <b>Settings</b>, then <b>Allow</b> next to MIDI, Audio or both. The browser asks for permission once.</li>
+<li>In <b>Record from</b> choose your instrument and press <b>Test input</b>. Play: you should see the level and the name of the note.</li>
+<li>Close Settings, click an empty bar of the demo and press the red button. Play after the count-in, then press the red button again.</li>
+</ol>
+
+<h2 id="screen">The screen</h2>
+<ul>
+<li><b>Top bar:</b> files, undo, playback, speed, metronome, loop, count-in, scales, this guide and settings.</li>
+<li><b>Second bar:</b> tools for editing notes, and how the page looks: score and tab or tab only, dark or light.</li>
+<li><b>Centre:</b> the score of the selected track.</li>
+<li><b>Right:</b> recording options and the effects of the track.</li>
+<li><b>Bottom:</b> all tracks and bars. A coloured cell contains notes, a grey one is empty. Section names are marked by an orange line.</li>
+</ul>
+<p>In the bottom panel click a track name to show it, or a cell to jump to that bar. <b>M</b> mutes a track, <b>S</b> plays it alone, the slider sets its volume. <b>+ Track</b> adds a track with the instrument and name you choose.</p>
+
+<h2 id="files">Files</h2>
+<ul>
+<li><b>New</b> starts an empty tab: title, instrument, tempo, time signature and number of bars.</li>
+<li><b>Open</b> reads Guitar Pro 3 to 8 files and MusicXML. You can also drop a file on the window.</li>
+<li><b>Save</b> downloads a <b>.gp</b> file that Guitar Pro 7 and 8 can open. It is always a copy with "(GuitarBro)" in its name.</li>
+</ul>
+<p>Keep your original file: amp and pedal settings are not written to the copy. Nothing is saved automatically, so save before closing.</p>
+
+<h2 id="play">Playback</h2>
+<ul>
+<li><kbd>Space</kbd> or the play button starts and pauses. The button before it goes back to the start.</li>
+<li><b>Speed</b> offers 0.5x, 0.75x, 0.8x, 0.9x and 1x. <b>Custom</b> takes any value from 20% to 200%.</li>
+<li><b>Metronome</b> can be switched on and off while the music plays.</li>
+<li><b>Count-in</b> gives one bar of clicks before playback or recording. The score stays still until the first beat. You can stop it at any time.</li>
+<li><b>Loop</b> repeats the selected part, or the whole song when nothing is selected.</li>
+</ul>
+
+<h2 id="select">Selecting a part</h2>
+<ul>
+<li>Drag over the score.</li>
+<li>Click where the part starts, then hold Shift and click where it ends.</li>
+<li>For long parts, click the first bar in the bottom panel, then Shift+click the last one.</li>
+</ul>
+<p>The selection is orange. It is used by playback, loop and scales, and it stays when you change track. A click or <kbd>Esc</kbd> clears it.</p>
+
+<h2 id="edit">Editing</h2>
+<p>Click a string of the tab: a small square shows where you are. Type the fret with the number keys. For frets from 10 to 24 type the two digits quickly.</p>
+<ul>
+<li><b>Length:</b> buttons from 1 to 1/64, and <b>Dot</b>. Bars always stay complete: a shorter note leaves a rest, a longer one takes the space of the notes after it. A length that does not fit in the bar is refused.</li>
+<li><b>Empty bar:</b> the first note takes the length shown in the bar of tools.</li>
+<li><b>Techniques:</b> hammer-on or pull-off to the next note, full bend, vibrato, palm mute, let ring, dead note. Press again to remove.</li>
+<li><b>Dynamics:</b> the list from ppp to fff sets the selected beat.</li>
+<li><b>+4 bars</b> adds bars at the end of the song.</li>
+<li><kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes, <kbd>Ctrl</kbd>+<kbd>Y</kbd> redoes. A whole recording counts as one step.</li>
+</ul>
+<p>If you edit during playback, the sound follows after you pause.</p>
+
+<h2 id="record">Recording</h2>
+<img src="./guide/record.png" alt="Recording, with the live strip under the score" width="1500" height="950">
+<ol>
+<li>Select a track with strings and the bar to start from.</li>
+<li>Choose the <b>Source</b> on the right. MIDI and audio devices are listed separately.</li>
+<li>Set the options below, press the red button or <kbd>R</kbd>, and play.</li>
+<li>Press it again to stop. Recording also stops at the end of the song.</li>
+</ol>
+<p>While you play, your notes run in the strip under the score. They enter the score when you stop. The track you record on is muted, so you hear only yourself and the others. Bars in which you play are replaced, silent bars are left as they were.</p>
+<table>
+<tr><th>Option</th><th>What it does</th></tr>
+<tr><td>Shortest note</td><td>The grid notes are aligned to, from 1/8 to 1/64. Use the longest value your part needs: a fine grid also writes your small timing errors.</td></tr>
+<tr><td>Dynamics</td><td><b>Detect</b> writes how hard you play. <b>All ppp</b> to <b>All fff</b> give every note the same level.</td></tr>
+<tr><td>Sensitivity</td><td>Only with Detect. Higher values write smaller differences in force.</td></tr>
+<tr><td>Audio reads</td><td><b>Notes and chords</b> decides by itself. <b>Single notes only</b> is the most reliable for solos and riffs. <b>Chords first</b> prefers chords.</td></tr>
+<tr><td>Detect bends and vibrato</td><td>Experimental. From audio it works on single notes. From MIDI it reads the pitch wheel.</td></tr>
+</table>
+<p>The app chooses string and fret so that your hand moves as little as possible. MIDI notes outside the range of the track are left out, and a message tells you how many: use <b>Shift MIDI notes</b> in Settings if your keyboard is an octave away.</p>
+<h3>Getting the timing right</h3>
+<p>Record a bar of quarter notes on the click. If they are written late, raise <b>Latency compensation</b> in Settings by 10 or 20 ms and try again. If they are early, lower it.</p>
+<h3>Getting a clean signal from a guitar</h3>
+<ul>
+<li>Use a clean sound, without distortion, delay or reverb.</li>
+<li>Set the input gain so that <b>Test input</b> stays below "too loud" on your hardest notes.</li>
+<li>If noise is written as notes, raise <b>Audio noise gate</b>. If soft notes are lost, lower it.</li>
+<li>Mute the strings you are not playing.</li>
+</ul>
+
+<h2 id="hear">Hearing yourself</h2>
+<p><b>Hear yourself</b> plays what you play, while recording and while the Scales panel is open. Switch it with its box or <kbd>H</kbd>, even during playback. The slider sets its volume.</p>
+<ul>
+<li><b>MIDI:</b> on by default, with the sound of the track.</li>
+<li><b>Audio:</b> off by default. You hear the direct signal, without effects. Use headphones: a microphone near speakers will whistle. If your audio interface has direct monitoring, use that and leave this off.</li>
+</ul>
+<h3>Reducing the delay</h3>
+<ol>
+<li>Use wired headphones or speakers. Bluetooth alone usually adds more than a tenth of a second.</li>
+<li>In Settings, press <b>Test output</b>. It shows the delay of the output reported by the browser. Under 20 ms most players do not notice it. Hardware may add a little more.</li>
+<li>Set <b>Response</b> to <b>Fastest</b>. If the sound crackles, go one step safer.</li>
+<li>Try each output device: an audio interface is usually quicker than the sound chip of the computer.</li>
+<li>In Windows, open the properties of the output device and turn off audio enhancements.</li>
+<li>Close programs that use a lot of processor time, and plug in the laptop.</li>
+</ol>
+<p>A browser cannot use ASIO drivers, so a DAW with ASIO can always go lower.</p>
+
+<h2 id="scales">Scales and improvising</h2>
+<img src="./guide/scales.png" alt="Scales panel with the neck of a guitar and the played note in green" width="1500" height="950">
+<p>Press <b>Scales</b> or <kbd>N</kbd>. You do not need to record.</p>
+<h3>Finding the scale</h3>
+<ul>
+<li>With a selection, only that part is analysed. Without one, the whole track is.</li>
+<li><b>All tracks</b> looks at every instrument together, drums excluded. It is the best choice to solo over a song.</li>
+<li>Scales are listed from the best match to the worst. The percentage is the share of playing time spent on notes of the scale: 100% means that every note belongs to it. Notes left out are written beside it. Scales under 50% are not shown.</li>
+<li>Many scales share the same notes, for example E minor and G major. When percentages are equal, the one whose root the music leans on comes first.</li>
+<li>Click a scale to show it. It stays chosen while you move around the song, as long as it still fits.</li>
+</ul>
+<h3>Reading the neck or the keyboard</h3>
+<table>
+<tr><th>Colour</th><th>Meaning</th></tr>
+<tr><td>Orange</td><td>Root of the scale.</td></tr>
+<tr><td>Light grey</td><td>Notes of the scale that are in the music. During playback, those of the bar being played: safe notes to rest on.</td></tr>
+<tr><td>Dark grey</td><td>Other notes of the scale.</td></tr>
+<tr><td>Green</td><td>What you are playing. On the neck, a green outline marks other places for the same note.</td></tr>
+</table>
+<ul>
+<li><b>Your instrument</b> can differ from the track: read a bass line and see it on a guitar, in several tunings, or on a keyboard.</li>
+<li><b>Player's view</b> puts the lowest string on top, as when you look down at your guitar. <b>Tab order</b> puts it at the bottom.</li>
+<li>Labels can be note names or degrees of the scale.</li>
+</ul>
+<h3>A way to practise</h3>
+<ol>
+<li>Open a song, press <b>Scales</b> and choose <b>All tracks</b>.</li>
+<li>Select four or eight bars and switch on <b>Loop</b>.</li>
+<li>Choose your instrument and mute the original solo with <b>M</b>.</li>
+<li>Press <kbd>Space</kbd> and play. Slow it down to 0.75x if you need time to think.</li>
+<li>When you find something good, press <kbd>R</kbd> and keep it.</li>
+</ol>
+
+<h2 id="effects">Effects</h2>
+<p>For <b>.gp</b> files saved by Guitar Pro 7 or 8, the right panel shows amps and pedals of each sound, and the master effects. Dials show the stored positions. Effects that are switched off are dimmed. For now they are only shown: playback does not apply them. Older formats do not expose them.</p>
+
+<h2 id="settings">Settings</h2>
+<img src="./guide/settings.png" alt="Settings with an input test running" width="1500" height="950">
+<table>
+<tr><th>Setting</th><th>What it does</th></tr>
+<tr><td>MIDI, Audio</td><td>A green dot means allowed, with the number of devices found. The two are independent, and both can be allowed.</td></tr>
+<tr><td>Record from</td><td>The source in use. It is the same as Source in the main window.</td></tr>
+<tr><td>Test input</td><td>Shows level and note. The thin line on the meter is the noise gate.</td></tr>
+<tr><td>Shift MIDI notes</td><td>Moves incoming notes by octaves.</td></tr>
+<tr><td>Audio noise gate</td><td>Quieter sounds are ignored.</td></tr>
+<tr><td>Latency compensation</td><td>Moves recorded notes in time. It does not change the delay you hear.</td></tr>
+<tr><td>Device</td><td>Where the sound comes out, for the song and for yourself.</td></tr>
+<tr><td>Volume</td><td>Volume of the song and of the clicks before it.</td></tr>
+<tr><td>Response</td><td>How quickly Hear yourself answers, against the risk of crackles.</td></tr>
+<tr><td>Test output</td><td>Plays two notes and shows the delay.</td></tr>
+</table>
+<p>Settings are remembered on this computer and in this browser.</p>
+
+<h2 id="keys">Keyboard shortcuts</h2>
+<table>
+<tr><th>Key</th><th>Action</th></tr>
+<tr><td><kbd>Space</kbd></td><td>Play, pause</td></tr>
+<tr><td><kbd>R</kbd></td><td>Start and stop recording</td></tr>
+<tr><td><kbd>M</kbd> <kbd>L</kbd></td><td>Metronome, loop</td></tr>
+<tr><td><kbd>N</kbd> <kbd>H</kbd></td><td>Scales panel, hear yourself</td></tr>
+<tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Previous and next beat</td></tr>
+<tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>String above and below</td></tr>
+<tr><td><kbd>0</kbd> to <kbd>9</kbd></td><td>Fret</td></tr>
+<tr><td><kbd>+</kbd> <kbd>-</kbd> <kbd>.</kbd></td><td>Shorter, longer, dotted</td></tr>
+<tr><td><kbd>X</kbd></td><td>Dead note</td></tr>
+<tr><td><kbd>Delete</kbd></td><td>Remove the note</td></tr>
+<tr><td><kbd>Shift</kbd>+click, <kbd>Esc</kbd></td><td>Select up to here, clear the selection</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> <kbd>Y</kbd> <kbd>S</kbd></td><td>Undo, redo, save</td></tr>
+</table>
+
+<h2 id="trouble">When something is wrong</h2>
+<table>
+<tr><th>Problem</th><th>What to try</th></tr>
+<tr><td>The device is not listed</td><td>Allow MIDI or audio in Settings, then connect it again. Some MIDI devices can be used by one program at a time: close the DAW.</td></tr>
+<tr><td>The dot is red</td><td>The permission was refused. Click the icon at the left of the address, allow it and reload.</td></tr>
+<tr><td>"Nothing was heard"</td><td>Press Test input. If the level moves but stays below the line, lower the noise gate or raise the gain.</td></tr>
+<tr><td>Notes land early or late</td><td>Adjust Latency compensation, as described under Recording.</td></tr>
+<tr><td>Wrong notes from the guitar</td><td>Use a clean sound, tune up, choose Single notes only, and mute the other strings.</td></tr>
+<tr><td>I hear myself twice</td><td>Direct monitoring of your interface is also on: switch off one of the two.</td></tr>
+<tr><td>I hear myself late</td><td>Follow Reducing the delay.</td></tr>
+<tr><td>I do not see the latest version</td><td>Close every GuitarBro window and open it again.</td></tr>
+</table>
+
+<h2 id="limits">Current limits</h2>
+<ul>
+<li>Effects are shown but not applied to the sound.</li>
+<li>Recording does not write triplets.</li>
+<li>Drum tracks are view only.</li>
+<li>Chords from audio may miss notes doubled at the octave.</li>
+<li>Copying and pasting bars, and removing a track other than with undo, are not available yet.</li>
+</ul>
+<p>Found a bug or have an idea? <a href="https://github.com/AlessioMoraschini/GuitarBro/issues">Write it on GitHub</a>.</p>
+</main>
+</body>
+</html>

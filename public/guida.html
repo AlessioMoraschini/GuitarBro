@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guida di GuitarBro</title>
+<link rel="icon" href="./icon.svg"><link rel="stylesheet" href="./guide/guide.css">
+</head>
+<body>
+<nav aria-label="Indice">
+  <a class="top" href="./">Apri GuitarBro</a>
+  <a class="lang" href="./guide.html" lang="en">English</a>
+  <a href="#start">Primi passi</a><a href="#screen">Lo schermo</a><a href="#files">File</a><a href="#play">Riproduzione</a><a href="#select">Selezionare una parte</a><a href="#edit">Modificare</a><a href="#record">Registrare</a><a href="#hear">Sentirsi mentre si suona</a><a href="#scales">Scale e improvvisazione</a><a href="#effects">Effetti</a><a href="#settings">Impostazioni</a><a href="#keys">Scorciatoie</a><a href="#trouble">Se qualcosa non va</a><a href="#limits">Limiti attuali</a>
+</nav>
+<main>
+<h1>Guida di GuitarBro</h1>
+<p>GuitarBro è un editor di tablature che scrive la tab mentre suoni, da uno strumento MIDI o dalla tua chitarra. È anche un posto dove improvvisare: trova le scale adatte a un brano e te le mostra sul tuo strumento, insieme alle note che stai suonando.</p>
+<p>File e registrazioni restano sul tuo computer. Non viene caricato nulla. L'interfaccia è in inglese: qui trovi i nomi dei comandi come appaiono a schermo.</p>
+<img src="./guide/main.png" alt="GuitarBro con la tab dimostrativa aperta" width="1500" height="950">
+
+<h2 id="start">Primi passi</h2>
+<ol>
+<li>Apri GuitarBro con Chrome o Edge. Ad altri browser possono mancare il MIDI o la scelta del dispositivo di uscita.</li>
+<li>Premi <b>Install app</b> per tenerlo come applicazione: si apre in una finestra sua e funziona anche senza rete. Se il pulsante non c'è, l'app è già installata o il browser non può installarla.</li>
+<li>Premi <b>Settings</b>, poi <b>Allow</b> accanto a MIDI, Audio o entrambi. Il browser chiede il permesso una volta sola.</li>
+<li>In <b>Record from</b> scegli lo strumento e premi <b>Test input</b>. Suona: devi vedere il livello e il nome della nota.</li>
+<li>Chiudi le impostazioni, clicca una battuta vuota della demo e premi il pulsante rosso. Suona dopo il count-in, poi premi di nuovo il pulsante rosso.</li>
+</ol>
+
+<h2 id="screen">Lo schermo</h2>
+<ul>
+<li><b>Barra in alto:</b> file, annulla, riproduzione, velocità, metronomo, loop, count-in, scale, questa guida e impostazioni.</li>
+<li><b>Seconda barra:</b> strumenti per modificare le note e aspetto della pagina: pentagramma e tab o solo tab, scura o chiara.</li>
+<li><b>Al centro:</b> lo spartito della traccia selezionata.</li>
+<li><b>A destra:</b> opzioni di registrazione ed effetti della traccia.</li>
+<li><b>In basso:</b> tutte le tracce e le battute. Una casella colorata contiene note, una grigia è vuota. Le sezioni sono segnate da una linea arancio.</li>
+</ul>
+<p>Nel pannello in basso clicca il nome di una traccia per mostrarla, o una casella per andare a quella battuta. <b>M</b> silenzia la traccia, <b>S</b> la fa suonare da sola, il cursore regola il volume. <b>+ Track</b> aggiunge una traccia con lo strumento e il nome che scegli.</p>
+
+<h2 id="files">File</h2>
+<ul>
+<li><b>New</b> crea una tab vuota: titolo, strumento, tempo, metro e numero di battute.</li>
+<li><b>Open</b> legge i file di Guitar Pro da 3 a 8 e MusicXML. Puoi anche trascinare un file sulla finestra.</li>
+<li><b>Save</b> scarica un file <b>.gp</b> che si apre con Guitar Pro 7 e 8. È sempre una copia, con "(GuitarBro)" nel nome.</li>
+</ul>
+<p>Tieni il file originale: le impostazioni di ampli e pedali non vengono scritte nella copia. Non c'è salvataggio automatico, quindi salva prima di chiudere.</p>
+
+<h2 id="play">Riproduzione</h2>
+<ul>
+<li><kbd>Spazio</kbd> o il pulsante play avvia e mette in pausa. Il pulsante prima torna all'inizio.</li>
+<li><b>La velocità</b> può essere 0.5x, 0.75x, 0.8x, 0.9x e 1x. <b>Custom</b> accetta qualsiasi valore dal 20% al 200%.</li>
+<li><b>Il metronomo</b> si accende e si spegne anche mentre la musica va.</li>
+<li><b>Count-in</b> dà una battuta di click prima di riprodurre o registrare. Lo spartito resta fermo fino al primo battere. Puoi interromperlo quando vuoi.</li>
+<li><b>Loop</b> ripete la parte selezionata, o tutto il brano se non c'è selezione.</li>
+</ul>
+
+<h2 id="select">Selezionare una parte</h2>
+<ul>
+<li>Trascina il mouse sullo spartito.</li>
+<li>Oppure clicca dove inizia la parte, poi tieni premuto Maiusc e clicca dove finisce.</li>
+<li>Per parti lunghe, clicca la prima battuta nel pannello in basso, poi Maiusc+clic sull'ultima.</li>
+</ul>
+<p>La selezione è arancio. Vale per riproduzione, loop e scale, e resta quando cambi traccia. Un clic o <kbd>Esc</kbd> la toglie.</p>
+
+<h2 id="edit">Modificare</h2>
+<p>Clicca una corda della tab: un quadratino mostra dove sei. Scrivi il tasto con i numeri. Per i tasti da 10 a 24 digita le due cifre in fretta.</p>
+<ul>
+<li><b>Durata:</b> pulsanti da 1 a 1/64, e <b>Dot</b> per il punto. Le battute restano sempre complete: una nota più corta lascia una pausa, una più lunga prende il posto di quelle dopo. Una durata che non sta nella battuta viene rifiutata.</li>
+<li><b>Battuta vuota:</b> la prima nota prende la durata indicata nella barra.</li>
+<li><b>Tecniche:</b> hammer-on o pull-off verso la nota dopo, bend intero, vibrato, palm mute, let ring, nota stoppata. Premi di nuovo per togliere.</li>
+<li><b>Dinamica:</b> l'elenco da ppp a fff vale per il movimento selezionato.</li>
+<li><b>+4 bars</b> aggiunge battute alla fine del brano.</li>
+<li><kbd>Ctrl</kbd>+<kbd>Z</kbd> annulla, <kbd>Ctrl</kbd>+<kbd>Y</kbd> ripete. Un'intera registrazione conta come un passo solo.</li>
+</ul>
+<p>Se modifichi durante la riproduzione, il suono si aggiorna quando metti in pausa.</p>
+
+<h2 id="record">Registrare</h2>
+<img src="./guide/record.png" alt="Registrazione, con la striscia dal vivo sotto lo spartito" width="1500" height="950">
+<ol>
+<li>Seleziona una traccia con corde e la battuta da cui partire.</li>
+<li>Scegli la <b>Source</b> a destra. I dispositivi MIDI e audio sono elencati separatamente.</li>
+<li>Regola le opzioni qui sotto, premi il pulsante rosso o <kbd>R</kbd>, e suona.</li>
+<li>Premi di nuovo per fermare. La registrazione si ferma anche alla fine del brano.</li>
+</ol>
+<p>Mentre suoni, le note scorrono nella striscia sotto lo spartito. Entrano nello spartito quando fermi. La traccia su cui registri viene silenziata, così senti solo te e le altre. Le battute in cui suoni vengono sostituite, quelle in cui taci restano com'erano.</p>
+<table>
+<tr><th>Opzione</th><th>Cosa fa</th></tr>
+<tr><td>Shortest note</td><td>La griglia a cui si allineano le note, da 1/8 a 1/64. Usa il valore più lungo che basta alla tua parte: una griglia fitta scrive anche le piccole imprecisioni.</td></tr>
+<tr><td>Dynamics</td><td><b>Detect</b> scrive quanto suoni forte. Da <b>All ppp</b> ad <b>All fff</b> tutte le note hanno lo stesso livello.</td></tr>
+<tr><td>Sensitivity</td><td>Solo con Detect. Più è alta, più vengono scritte anche piccole differenze di forza.</td></tr>
+<tr><td>Audio reads</td><td><b>Notes and chords</b> decide da solo. <b>Single notes only</b> è il più affidabile per assoli e riff. <b>Chords first</b> preferisce gli accordi.</td></tr>
+<tr><td>Detect bends and vibrato</td><td>Sperimentale. Da audio funziona sulle note singole. Da MIDI legge la rotella del pitch.</td></tr>
+</table>
+<p>L'app sceglie corda e tasto in modo che la mano si sposti il meno possibile. Le note MIDI fuori dall'estensione della traccia vengono scartate, e un messaggio dice quante: se la tastiera è spostata di un'ottava, usa <b>Shift MIDI notes</b> nelle impostazioni.</p>
+<h3>Mettere a punto il tempo</h3>
+<p>Registra una battuta di semiminime sul click. Se vengono scritte in ritardo, alza <b>Latency compensation</b> nelle impostazioni di 10 o 20 ms e riprova. Se sono in anticipo, abbassala.</p>
+<h3>Avere un segnale pulito dalla chitarra</h3>
+<ul>
+<li>Usa un suono pulito, senza distorsione, delay o riverbero.</li>
+<li>Regola il gain in modo che <b>Test input</b> non arrivi a "too loud" sulle note più forti.</li>
+<li>Se il rumore viene scritto come note, alza <b>Audio noise gate</b>. Se si perdono le note leggere, abbassalo.</li>
+<li>Stoppa le corde che non stai suonando.</li>
+</ul>
+
+<h2 id="hear">Sentirsi mentre si suona</h2>
+<p><b>Hear yourself</b> fa sentire quello che suoni, durante la registrazione e quando il pannello Scales è aperto. Si accende e si spegne con la casella o con <kbd>H</kbd>, anche durante la riproduzione. Il cursore regola il volume.</p>
+<ul>
+<li><b>MIDI:</b> acceso di base, con il suono della traccia.</li>
+<li><b>Audio:</b> spento di base. Senti il segnale diretto, senza effetti. Usa le cuffie: un microfono vicino alle casse fischia. Se la tua scheda audio ha il direct monitoring, usa quello e lascia spento questo.</li>
+</ul>
+<h3>Ridurre il ritardo</h3>
+<ol>
+<li>Usa cuffie o casse col cavo. Il Bluetooth da solo aggiunge di solito più di un decimo di secondo.</li>
+<li>Nelle impostazioni premi <b>Test output</b>: mostra il ritardo dell'uscita indicato dal browser. Sotto i 20 ms quasi nessuno lo nota. L'hardware può aggiungere ancora qualcosa.</li>
+<li>Imposta <b>Response</b> su <b>Fastest</b>. Se il suono gracchia, passa a quello dopo.</li>
+<li>Prova tutti i dispositivi di uscita: una scheda audio esterna è di solito più rapida di quella integrata.</li>
+<li>In Windows, apri le proprietà del dispositivo di uscita e disattiva i miglioramenti audio.</li>
+<li>Chiudi i programmi pesanti e collega il portatile alla corrente.</li>
+</ol>
+<p>Un browser non può usare i driver ASIO, quindi una DAW con ASIO può sempre scendere di più.</p>
+
+<h2 id="scales">Scale e improvvisazione</h2>
+<img src="./guide/scales.png" alt="Pannello delle scale con il manico di una chitarra e la nota suonata in verde" width="1500" height="950">
+<p>Premi <b>Scales</b> o <kbd>N</kbd>. Non serve registrare.</p>
+<h3>Trovare la scala</h3>
+<ul>
+<li>Se c'è una selezione, viene analizzata solo quella. Altrimenti l'intera traccia.</li>
+<li><b>All tracks</b> guarda tutti gli strumenti insieme, batteria esclusa. È la scelta migliore per fare un assolo su un brano.</li>
+<li>Le scale sono in classifica, dalla più adatta alla meno adatta. La percentuale è la parte di tempo suonata su note della scala: 100% vuol dire che ci stanno tutte. Accanto trovi le note che restano fuori. Sotto il 50% le scale non compaiono.</li>
+<li>Molte scale hanno le stesse note, per esempio Mi minore e Sol maggiore. A pari percentuale viene prima quella sulla cui tonica la musica si appoggia di più.</li>
+<li>Clicca una scala per mostrarla. Resta scelta mentre ti muovi nel brano, finché è ancora adatta.</li>
+</ul>
+<p>Le note sono in notazione inglese: C è Do, D Re, E Mi, F Fa, G Sol, A La, B Si.</p>
+<h3>Leggere il manico o la tastiera</h3>
+<table>
+<tr><th>Colore</th><th>Significato</th></tr>
+<tr><td>Arancio</td><td>Tonica della scala.</td></tr>
+<tr><td>Grigio chiaro</td><td>Note della scala presenti nella musica. Durante la riproduzione, quelle della battuta in corso: note sicure su cui fermarsi.</td></tr>
+<tr><td>Grigio scuro</td><td>Le altre note della scala.</td></tr>
+<tr><td>Verde</td><td>Quello che stai suonando. Sul manico, un contorno verde segna gli altri punti in cui trovi la stessa nota.</td></tr>
+</table>
+<ul>
+<li><b>Il tuo strumento</b> può essere diverso dalla traccia: leggi una linea di basso e la vedi su una chitarra, in varie accordature, o su una tastiera.</li>
+<li><b>Player's view</b> mette la corda grave in alto, come quando guardi la tua chitarra dall'alto. <b>Tab order</b> la mette in basso.</li>
+<li>Le etichette possono essere i nomi delle note o i gradi della scala.</li>
+</ul>
+<h3>Un modo per esercitarsi</h3>
+<ol>
+<li>Apri un brano, premi <b>Scales</b> e scegli <b>All tracks</b>.</li>
+<li>Seleziona quattro o otto battute e accendi <b>Loop</b>.</li>
+<li>Scegli il tuo strumento e silenzia l'assolo originale con <b>M</b>.</li>
+<li>Premi <kbd>Spazio</kbd> e suona. Rallenta a 0.75x se ti serve tempo per pensare.</li>
+<li>Quando trovi qualcosa di buono, premi <kbd>R</kbd> e tienilo.</li>
+</ol>
+
+<h2 id="effects">Effetti</h2>
+<p>Per i file <b>.gp</b> salvati da Guitar Pro 7 o 8, il pannello a destra mostra ampli e pedali di ogni suono e gli effetti del master. Le manopole indicano le posizioni salvate. Gli effetti spenti sono attenuati. Per ora vengono solo mostrati: la riproduzione non li applica. I formati più vecchi non li rendono leggibili.</p>
+
+<h2 id="settings">Impostazioni</h2>
+<img src="./guide/settings.png" alt="Impostazioni con il test dell'ingresso in corso" width="1500" height="950">
+<table>
+<tr><th>Voce</th><th>Cosa fa</th></tr>
+<tr><td>MIDI, Audio</td><td>Il pallino verde vuol dire permesso, con il numero di dispositivi trovati. Sono indipendenti e possono essere permessi entrambi.</td></tr>
+<tr><td>Record from</td><td>La sorgente in uso. È la stessa di Source nella finestra principale.</td></tr>
+<tr><td>Test input</td><td>Mostra livello e nota. La lineetta sull'indicatore è il noise gate.</td></tr>
+<tr><td>Shift MIDI notes</td><td>Sposta di ottave le note in arrivo.</td></tr>
+<tr><td>Audio noise gate</td><td>I suoni più deboli vengono ignorati.</td></tr>
+<tr><td>Latency compensation</td><td>Sposta nel tempo le note registrate. Non cambia il ritardo che senti.</td></tr>
+<tr><td>Device</td><td>Da dove esce il suono, del brano e tuo.</td></tr>
+<tr><td>Volume</td><td>Volume del brano e dei click che lo precedono.</td></tr>
+<tr><td>Response</td><td>Quanto in fretta risponde Hear yourself, contro il rischio che gracchi.</td></tr>
+<tr><td>Test output</td><td>Suona due note e mostra il ritardo.</td></tr>
+</table>
+<p>Le impostazioni vengono ricordate su questo computer e in questo browser.</p>
+
+<h2 id="keys">Scorciatoie</h2>
+<table>
+<tr><th>Tasto</th><th>Azione</th></tr>
+<tr><td><kbd>Spazio</kbd></td><td>Play, pausa</td></tr>
+<tr><td><kbd>R</kbd></td><td>Avvia e ferma la registrazione</td></tr>
+<tr><td><kbd>M</kbd> <kbd>L</kbd></td><td>Metronomo, loop</td></tr>
+<tr><td><kbd>N</kbd> <kbd>H</kbd></td><td>Pannello scale, sentirsi mentre si suona</td></tr>
+<tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Movimento precedente e successivo</td></tr>
+<tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Corda sopra e sotto</td></tr>
+<tr><td>da <kbd>0</kbd> a <kbd>9</kbd></td><td>Tasto</td></tr>
+<tr><td><kbd>+</kbd> <kbd>-</kbd> <kbd>.</kbd></td><td>Più corta, più lunga, puntata</td></tr>
+<tr><td><kbd>X</kbd></td><td>Nota stoppata</td></tr>
+<tr><td><kbd>Canc</kbd></td><td>Toglie la nota</td></tr>
+<tr><td><kbd>Maiusc</kbd>+clic, <kbd>Esc</kbd></td><td>Seleziona fin qui, toglie la selezione</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> <kbd>Y</kbd> <kbd>S</kbd></td><td>Annulla, ripeti, salva</td></tr>
+</table>
+
+<h2 id="trouble">Se qualcosa non va</h2>
+<table>
+<tr><th>Problema</th><th>Cosa provare</th></tr>
+<tr><td>Il dispositivo non compare</td><td>Permetti MIDI o audio nelle impostazioni, poi ricollegalo. Alcuni dispositivi MIDI funzionano con un programma alla volta: chiudi la DAW.</td></tr>
+<tr><td>Il pallino è rosso</td><td>Il permesso è stato negato. Clicca l'icona a sinistra dell'indirizzo, permettilo e ricarica.</td></tr>
+<tr><td>"Nothing was heard"</td><td>Premi Test input. Se il livello si muove ma resta sotto la lineetta, abbassa il noise gate o alza il gain.</td></tr>
+<tr><td>Note in anticipo o in ritardo</td><td>Regola Latency compensation, come spiegato in Registrare.</td></tr>
+<tr><td>Note sbagliate dalla chitarra</td><td>Usa un suono pulito, accorda, scegli Single notes only e stoppa le altre corde.</td></tr>
+<tr><td>Mi sento doppio</td><td>È attivo anche il direct monitoring della scheda: spegni uno dei due.</td></tr>
+<tr><td>Mi sento in ritardo</td><td>Segui Ridurre il ritardo.</td></tr>
+<tr><td>Non vedo l'ultima versione</td><td>Chiudi tutte le finestre di GuitarBro e riaprilo.</td></tr>
+</table>
+
+<h2 id="limits">Limiti attuali</h2>
+<ul>
+<li>Gli effetti vengono mostrati ma non applicati al suono.</li>
+<li>La registrazione non scrive terzine.</li>
+<li>Le tracce di batteria sono in sola lettura.</li>
+<li>Negli accordi da audio possono mancare le note raddoppiate all'ottava.</li>
+<li>Non si possono ancora copiare e incollare battute, né togliere una traccia se non annullando.</li>
+</ul>
+<p>Hai trovato un errore o hai un'idea? <a href="https://github.com/AlessioMoraschini/GuitarBro/issues">Scrivila su GitHub</a>.</p>
+</main>
+</body>
+</html>
