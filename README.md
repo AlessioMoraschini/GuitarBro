@@ -28,6 +28,8 @@ User guide: [English](https://alessiomoraschini.github.io/GuitarBro/guide.html),
 Press **Scales**. No recording needed.
 
 - Ranks the scales that fit the selected part, or the whole track when nothing is selected, by the share of playing time inside each scale; notes left out are listed. It can also look at all tracks together
+- Changes tempo and time signature of the song or of the selected bars, keeping either the bars or every note
+- 128 built-in sounds to give to a track
 - Select by dragging or with Shift+click, on the score or on the bars below
 - Draws your instrument, whatever the track is: guitar in several tunings, bass or keyboard, seen by the player or in tab order
 - Shows the notes you play as you play them, and during playback the notes of the current bar

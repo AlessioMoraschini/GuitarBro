@@ -18,9 +18,9 @@ function pedal(e: GearEffect) {
   return box;
 }
 
-export function renderGear(trackName: string, fx: GearFx | null, trackIndex: number, fromFile: boolean) {
+export function renderGear(trackName: string, fx: GearFx | null, trackIndex: number, fromFile: boolean, sound: HTMLElement | null) {
   const panel = $('gear');
-  panel.replaceChildren(el('h2', {}, trackName));
+  panel.replaceChildren(el('h2', {}, trackName), ...(sound ? [el('label', { title: 'What playback and Hear yourself use for this track' }, 'Sound ', sound)] : []));
   if (!fx) {
     panel.append(el('p', {}, fromFile ? 'This file format does not expose its effects. Save it as .gp from Guitar Pro 7 or 8 to see them.' : 'No effects: this tab was not loaded from a .gp file.'));
     return;

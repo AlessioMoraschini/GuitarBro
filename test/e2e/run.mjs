@@ -309,6 +309,34 @@ const scenarios = {
     return `${log.length} beats`;
   }),
 
+  measures: () => browser('tempo, time signature and sound', {}, '', async ({ js, idle, key, shot, until }) => {
+    const meters = () => js('guitarBro.api.score.masterBars.map(m => m.timeSignatureNumerator + "/" + m.timeSignatureDenominator).join(" ")'), text = id => js(`document.getElementById('${id}').textContent`);
+    const change = async (id, set, apply = 'apply') => { await js(`document.getElementById('${id}').click()`); await sleep(100); await js(set); const said = await js(`document.getElementById('${id}Dialog').innerText`); await shot(`${id}-dialog`); await js(`document.querySelector('#${id}Dialog [value=${apply}]').click()`); await sleep(100); await idle(); await sleep(500); return said; };
+    const select = (a, b) => js(`(() => { const s = guitarBro.api.score.tracks[0].staves[0]; guitarBro.api.highlightPlaybackRange(s.bars[${a}].voices[0].beats[0], s.bars[${b}].voices[0].beats.at(-1)); guitarBro.api.applyPlaybackRangeFromHighlight(); })()`);
+    const length = () => js('guitarBro.api.endTime'), notes = () => js('guitarBro.api.score.tracks.map(t => t.staves[0].bars.flatMap(b => b.voices).flatMap(v => v.beats).flatMap(b => b.notes).filter(n => !n.isTieDestination).length).join()');
+    await js('document.getElementById("countIn").click()');
+    assert(await text('tempoValue') === '96' && await text('meter') === '4/4', 'shown');
+    const t0 = await length();
+    await change('tempo', 'document.getElementById("tempoInput").value = 192', 'cancel'); assert(await text('tempoValue') === '96', 'cancel');
+    assert((await change('tempo', '0', 'cancel')).includes('whole song'), 'asks');
+    await js('document.getElementById("tempo").click(); document.getElementById("tempoInput").value = 192'); await sleep(100); await key('Enter', { code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }); await idle();
+    await sleep(500); assert(await text('tempoValue') === '192' && Math.abs(await length() / t0 - 0.5) < 0.05, `length ${t0} then ${await length()}`);
+    await key('z', { modifiers: 2, code: 'KeyZ' }); await idle(); await sleep(400); assert(await text('tempoValue') === '96', 'undo tempo');
+    await select(2, 3); assert((await change('tempo', 'document.getElementById("tempoInput").value = 60')).includes('bars 3 to 4'), 'part');
+    assert(await js('guitarBro.api.score.masterBars.map(m => m.tempoAutomations.map(a => a.value).join()).join("|")') === '96||60||96|||', 'part of the song');
+    const before = await notes(), said = await change('meter', '[...document.querySelectorAll("#meterPresets button")].find(b => b.textContent === "7/8").click(); document.querySelector("[name=meterMode][value=notes]").click()');
+    assert(said.includes('bars 3 to 4') && await meters() === '4/4 4/4 7/8 7/8 7/8 4/4 4/4 4/4 4/4' && await notes() === before, `${said} ${await meters()}`);
+    await sleep(300); await js('document.getElementById("play").click()'); await sleep(700); await key('z', { modifiers: 2, code: 'KeyZ' }); await idle(); await sleep(500);
+    assert(await meters() === Array(8).fill('4/4').join(' ') && await js('guitarBro.api.playerState') === 0, 'undo while playing');
+    await key('Escape'); await change('meter', 'document.getElementById("meterTop").value = 3; document.getElementById("meterTop").dispatchEvent(new Event("input")); document.querySelector("[name=meterMode][value=bars]").click()');
+    assert(await meters() === Array(8).fill('3/4').join(' '), await meters());
+    await js('document.querySelectorAll(".track")[1].querySelector(".name").click()'); await idle(); await sleep(200);
+    await js('pick("sound", "48")'); await idle(); await sleep(500);
+    assert(await js('guitarBro.api.score.tracks[1].playbackInfo.program') === 48, 'sound'); await shot('measures');
+    await js('bar(0)'); await key('7'); await idle(); await js('document.getElementById("play").click()'); await sleep(1500); assert(await js('guitarBro.api.tickPosition') > 500, 'plays on');
+    await js('document.getElementById("play").click()');
+  }),
+
   improvise: () => browser('improvise over a looped part without recording', {}, FAKE_MIDI + SPEAKER, async ({ js, until, shot }) => {
     await js('document.getElementById("enableMidi").click()'); await until('document.querySelector("#source option[value=\'midi:k1\']")');
     await js('pick("source","midi:k1"); for (const id of ["countIn", "metronome", "loop", "neckToggle"]) document.getElementById(id).click(); pick("neckInstrument", "guitar"); document.querySelectorAll("#tracks .track").forEach(t => t.querySelector("[title=Mute]").click())');
@@ -436,7 +464,9 @@ const scenarios = {
 };
 
 const wanted = process.argv.slice(2);
-// a few browsers at a time: more would starve each other and spoil the timing checks
-const queue = Object.entries(scenarios).filter(([k]) => !wanted.length || wanted.includes(k)).map(([, run]) => run);
-await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await queue.shift()(); }));
+const chosen = Object.keys(scenarios).filter(k => !wanted.length || wanted.includes(k));
+// a few browsers at a time; the one that measures milliseconds goes last, alone
+const queue = chosen.filter(k => k !== 'countin');
+await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await scenarios[queue.shift()](); }));
+if (chosen.includes('countin')) await scenarios.countin();
 server.close();

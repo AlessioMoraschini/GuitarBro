@@ -1,5 +1,6 @@
 import * as alphaTab from '@coderline/alphatab';
 import { DYNAMICS } from './core/dynamics';
+import { SOUND_GROUPS } from './core/sounds';
 import { CountIn, learnStartDelay } from './countIn';
 import type { Polyphony } from './core/audioAnalysis';
 import type { WrittenValue } from './core/quantize';
@@ -8,9 +9,10 @@ import { measureDelay, type Response } from './input/monitor';
 import { prefs, setPref } from './preferences';
 import { Recorder } from './recorder';
 import * as edit from './score/editing';
+import * as measures from './score/measures';
 import { readGearFx, type GearFx } from './score/gearFx';
 import { DEMO_TEX, INSTRUMENTS, instrumentStrings, newScoreTex } from './score/templates';
-import { $, el, press, toast } from './ui/dom';
+import { $, el, icon, press, toast } from './ui/dom';
 import { renderGear } from './ui/gearPanel';
 import { drawLive } from './ui/liveStrip';
 import { Navigator } from './ui/navigator';
@@ -42,7 +44,8 @@ let cursor: { beat: alphaTab.model.Beat; string: number } | null = null;
 let value = { duration: 4, dots: 0 };
 let recorder: Recorder | null = null;
 let preparing = false;
-let range: { from: number; to: number; bars: [number, number] } | null = null;
+type Part = { from: number; to: number; bars: [number, number] } | null;
+let range: Part = null;
 let test: InputSession | null = null;
 let counting: CountIn | null = null;
 let mutedForTake = false;
@@ -96,7 +99,7 @@ function selectTrack(index: number, bar: number, render = true) {
   const beat = s.bars[Math.min(bar, s.bars.length - 1)].voices[0].beats[0];
   setCursor(beat, cursor?.string ?? s.tuning.length);
   if (changed && render) draw(() => api.renderTracks([score.tracks[index]]));
-  renderGear(score.tracks[index].name, gear, index, fromFile);
+  showSound();
   updateScales();
   $('scroll').scrollLeft = 0;
 }
@@ -150,6 +153,7 @@ function refresh(from?: number) {
   if (!sameTracks) navigator_.load(score); else navigator_.draw();
   updateScales();
   updateButtons();
+  showMeasure();
   midiStale = true;
   clearTimeout(midiTimer);
   midiTimer = window.setTimeout(syncMidi, 300);
@@ -157,9 +161,9 @@ function refresh(from?: number) {
 function syncMidi() {
   if (!midiStale || isPlaying()) return;
   midiStale = false;
-  const at = api.tickPosition;
+  const at = api.tickPosition, last = api.score!.masterBars.at(-1)!;
   api.loadMidiForScore();
-  api.tickPosition = at;
+  api.tickPosition = at < last.start + last.calculateDuration() ? at : 0;
 }
 
 function run(e: edit.Edit | null, bar = cursor?.beat.voice.bar.index) {
@@ -168,7 +172,9 @@ function run(e: edit.Edit | null, bar = cursor?.beat.voice.bar.index) {
   refresh(bar);
 }
 function travel(step: 'undo' | 'redo') {
+  const bars = api.score?.masterBars;
   if (recorder || !history[step]()) return;
+  if (api.score!.masterBars !== bars) api.pause(); // the playhead follows bars that are gone
   const bar = cursor?.beat.voice.bar.index ?? 0;
   refresh();
   selectTrack(trackIndex, bar);
@@ -182,6 +188,7 @@ function setCursor(beat: alphaTab.model.Beat, string: number) {
   cursor = { beat, string: Math.max(1, Math.min(s.tuning.length || 1, string)) };
   if (!edit.isFullBarRest(beat)) value = { duration: beat.duration, dots: Math.min(1, beat.dots) };
   navigator_.update(trackIndex, beat.voice.bar.index);
+  showMeasure();
   placeCaret();
   updateButtons();
 }
@@ -285,21 +292,21 @@ function step(by: number) {
   if (next) setCursor(next, cursor.string);
 }
 
-const TOOLS: [string, string, (n: alphaTab.model.Note) => edit.Edit, (n: alphaTab.model.Note) => boolean][] = [
-  ['H/P', 'Hammer-on or pull-off to the next note', n => edit.toggleNote(n, 'isHammerPullOrigin'), n => n.isHammerPullOrigin],
-  ['Bend', 'Full bend', edit.toggleBend, n => n.hasBend],
-  ['Vibrato', 'Vibrato', edit.toggleVibrato, n => !!n.vibrato],
-  ['P.M.', 'Palm mute', n => edit.toggleNote(n, 'isPalmMute'), n => n.isPalmMute],
-  ['Let ring', 'Let ring', n => edit.toggleNote(n, 'isLetRing'), n => n.isLetRing],
-  ['Dead', 'Dead note (X)', n => edit.toggleNote(n, 'isDead'), n => n.isDead],
+const TOOLS: [string, string, (n: alphaTab.model.Note) => edit.Edit, (n: alphaTab.model.Note) => boolean, string][] = [
+  ['H/P', 'Hammer-on or pull-off to the next note', n => edit.toggleNote(n, 'isHammerPullOrigin'), n => n.isHammerPullOrigin, 'hp'],
+  ['Bend', 'Full bend', edit.toggleBend, n => n.hasBend, 'bend'],
+  ['Vibrato', 'Vibrato', edit.toggleVibrato, n => !!n.vibrato, 'vibrato'],
+  ['P.M.', 'Palm mute', n => edit.toggleNote(n, 'isPalmMute'), n => n.isPalmMute, 'pm'],
+  ['Let ring', 'Let ring', n => edit.toggleNote(n, 'isLetRing'), n => n.isLetRing, 'ring'],
+  ['Dead', 'Dead note (X)', n => edit.toggleNote(n, 'isDead'), n => n.isDead, 'dead'],
 ];
-const toolButtons = TOOLS.map(([label, title, change]) => {
-  const b = el('button', { textContent: label, title, className: 'toggle' });
+const toolButtons = TOOLS.map(([label, title, change, , drawing]) => {
+  const b = el('button', { title, className: 'toggle labelled' }, icon(drawing), label);
   b.onclick = () => whenDrawn(() => onNote(change));
   return b;
 });
 const durationButtons = [1, 2, 4, 8, 16, 32, 64].map(d => {
-  const b = el('button', { textContent: d === 1 ? '1' : `1/${d}`, className: 'toggle', title: 'Note length (+ shorter, - longer)' });
+  const b = el('button', { className: 'toggle labelled', title: 'Note length (+ shorter, - longer)' }, icon(`n${d}`), d === 1 ? '1' : `1/${d}`);
   b.onclick = () => whenDrawn(() => setValue({ duration: d }));
   return b;
 });
@@ -310,7 +317,7 @@ function updateButtons() {
   const busy = !!recorder || preparing, note = currentNote();
   $<HTMLButtonElement>('undo').disabled = busy || !history.canUndo;
   $<HTMLButtonElement>('redo').disabled = busy || !history.canRedo;
-  for (const id of ['new', 'open', 'addBars', 'speed', 'customSpeed', 'source', 'dot', 'beatDynamics', 'addTrack']) $<HTMLButtonElement>(id).disabled = busy;
+  for (const id of ['tempo', 'meter', 'sound', 'new', 'open', 'addBars', 'speed', 'customSpeed', 'source', 'dot', 'beatDynamics', 'addTrack']) { const control = document.getElementById(id) as HTMLButtonElement | null; if (control) control.disabled = busy; }
   durationButtons.forEach((b, i) => { press(b, 2 ** i === value.duration); b.disabled = busy; });
   toolButtons.forEach((b, i) => { press(b, !!note && TOOLS[i][3](note)); b.disabled = busy; });
   press($('dot'), value.dots > 0);
@@ -489,12 +496,12 @@ api.playerPositionChanged.on(e => {
   if (!m) return;
   $('position').textContent = `${m.masterBar.index + 1} / ${api.score!.masterBars.length}`;
   navigator_.playhead(m.masterBar.index);
-  if (isPlaying()) showBar(m.masterBar.index);
+  if (isPlaying()) { showBar(m.masterBar.index); showMeasure(m.masterBar.index, m.masterBar.start + e.currentTick - m.start); }
 });
 api.playerStateChanged.on(e => {
   const playing = e.state === alphaTab.synth.PlayerState.Playing;
   $('play').querySelector('use')!.setAttribute('href', playing ? '#i-pause' : '#i-play');
-  if (!playing) { showBar(null); neck.setPlaying([]); if (recorder && !preparing) stopRecording(); syncMidi(); }
+  if (!playing) { showBar(null); showMeasure(); neck.setPlaying([]); if (recorder && !preparing) stopRecording(); syncMidi(); }
 });
 
 // ---------- files ----------
@@ -521,6 +528,8 @@ $('save').onclick = () => {
   toast(gear ? 'Saved as a copy. Amp and pedal settings are not written: keep the original file.' : 'Saved.');
 };
 
+// not submit buttons: Enter must confirm, and would press the first one
+for (const b of document.querySelectorAll<HTMLButtonElement>('dialog [value=cancel]')) b.onclick = () => b.closest('dialog')!.close('');
 const newDialog = $<HTMLDialogElement>('newDialog');
 for (const id of ['newInstrument', 'trackInstrument']) $(id).append(...Object.entries(INSTRUMENTS).map(([k, i]) => new Option(i.label, k)));
 $('new').onclick = () => { newDialog.returnValue = ''; newDialog.showModal(); };
@@ -546,6 +555,119 @@ trackDialog.onclose = () => whenDrawn(() => {
   selectTrack(trackIndex, cursor?.beat.voice.bar.index ?? 0);
 });
 $('addBars').onclick = () => whenDrawn(() => { if (api.score) run(edit.appendBars(api.score, 4)); });
+
+// ---------- tempo, time signature, sound ----------
+/** Tempo and time signature at the playhead, the start of the selection or the cursor. */
+function showMeasure(bar?: number, tick?: number) {
+  const score = api.score;
+  if (!score) return;
+  const at = bar ?? (range ? range.bars[0] - 1 : cursor?.beat.voice.bar.index ?? 0), m = score.masterBars[at];
+  if (!m) return;
+  const tempo = measures.tempoAt(score, tick ?? (range ? range.from : cursor?.beat.absoluteDisplayStart ?? m.start));
+  $('tempoValue').textContent = String(Math.round(tempo * 100) / 100);
+  $('meter').textContent = `${m.timeSignatureNumerator}/${m.timeSignatureDenominator}`;
+}
+const barsText = ([a, b]: [number, number]) => (a === b ? `bar ${a}` : `bars ${a} to ${b}`);
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** Opens a dialog on the selection as it is now, or on the whole song. */
+function ask(id: string, fill: (part: Part) => void, apply: (part: Part, score: alphaTab.model.Score) => void) {
+  const dialog = $<HTMLDialogElement>(id);
+  let part = null as Part;
+  dialog.onclose = () => whenDrawn(() => { if (dialog.returnValue === 'apply' && api.score) apply(part, api.score); });
+  return () => {
+    if (!api.score) return;
+    part = range;
+    dialog.returnValue = '';
+    fill(part);
+    dialog.showModal();
+  };
+}
+const laterWhilePlaying = () => { if (isPlaying()) toast('Written. You will hear it after a pause.'); };
+
+const tempoInput = $<HTMLInputElement>('tempoInput');
+$('tempo').onclick = ask('tempoDialog', part => {
+  const score = api.score!, others = measures.tempoChanges(score, part?.from, part?.to);
+  tempoInput.value = $('tempoValue').textContent!;
+  $('tempoScope').textContent = (part
+    ? `Only the selection changes (${barsText(part.bars)}). After it the music goes back to ${Math.round(measures.tempoAt(score, part.to) * 100) / 100}.`
+    : 'The whole song changes, on every track. To change a part of it, select that part first.')
+    + (others ? ` ${count(others, 'tempo change')} written inside will be removed.` : '');
+  $('tempoApply').textContent = part ? 'Change the selection' : 'Change the whole song';
+  setTimeout(() => tempoInput.select());
+}, (part, score) => {
+  const bpm = Math.round(Number(tempoInput.value) * 100) / 100;
+  if (!(bpm >= 20 && bpm <= 400)) return;
+  run(measures.setTempo(score, bpm, part), part ? part.bars[0] - 1 : 0);
+  laterWhilePlaying();
+});
+
+const meterTop = $<HTMLInputElement>('meterTop'), meterBottom = $<HTMLSelectElement>('meterBottom');
+const meterModes = [...document.querySelectorAll<HTMLInputElement>('[name=meterMode]')];
+const chosenMeter = () => ({ numerator: Math.round(Number(meterTop.value)), denominator: Number(meterBottom.value) });
+const barsOf = (part: Part, score: alphaTab.model.Score): [number, number] => (part ? [part.bars[0] - 1, part.bars[1] - 1] : [0, score.masterBars.length - 1]);
+let meterPart = null as Part;
+/** Says what each choice does, and proposes the one that loses nothing. */
+function describeMeter() {
+  const score = api.score!, meter = chosenMeter(), valid = meter.numerator >= 1 && meter.numerator <= 32;
+  $<HTMLButtonElement>('meterApply').disabled = !valid;
+  if (!valid) return;
+  const [from, to] = barsOf(meterPart, score), plan = measures.planMeter(score, from, to, meter);
+  $<HTMLButtonElement>('meterApply').disabled = plan.same;
+  const cut = [plan.lost && `${count(plan.lost, 'note')} removed`, plan.shorter && `${count(plan.shorter, 'note')} shortened`].filter(Boolean).join(', ');
+  $('meterBars').textContent = cut ? `What no longer fits is cut: ${cut}, counting all tracks.` : 'All notes fit. Rests fill what is left of each bar.';
+  $('meterNotes').textContent = `The bar lines move: ${count(plan.before, 'bar')} ${plan.before === 1 ? 'becomes' : 'become'} ${plan.after}. ${plan.parts > 1 ? `Repeats and jumps split the music into ${plan.parts} parts: rests complete the last bar of each.` : 'Rests complete the last one.'}`;
+  meterModes.forEach(m => { m.checked = m.value === (plan.lost ? 'notes' : 'bars'); });
+}
+for (const text of ['4/4', '3/4', '2/4', '5/4', '6/8', '7/8', '9/8', '12/8']) {
+  const b = el('button', { type: 'button', textContent: text });
+  b.onclick = () => { [meterTop.value, meterBottom.value] = text.split('/'); describeMeter(); };
+  $('meterPresets').append(b);
+}
+meterTop.oninput = meterBottom.onchange = describeMeter;
+$('meter').onclick = ask('meterDialog', part => {
+  meterPart = part;
+  [meterTop.value, meterBottom.value] = $('meter').textContent!.split('/');
+  $('meterScope').textContent = part
+    ? `Only ${barsText(part.bars)} ${part.bars[0] === part.bars[1] ? 'changes' : 'change'}, on every track. The music after goes on in its own time signature.`
+    : 'The whole song changes, on every track. To change some bars only, select them first.';
+  $('meterApply').textContent = part ? `Change ${barsText(part.bars)}` : 'Change the whole song';
+  describeMeter();
+}, (part, score) => {
+  const [from, to] = barsOf(part, score), mode = meterModes.find(m => m.checked)!.value as measures.MeterMode;
+  let change: edit.Edit;
+  try { change = measures.setMeter(score, api.settings, from, to, chosenMeter(), mode); }
+  catch (e) { return toast(`These bar lines cannot move: ${(e as Error).message}. Choose Keep the bars.`); }
+  api.pause();
+  clearSelection();
+  run(change, 0);
+  selectTrack(trackIndex, from);
+});
+
+const soundSelect = el('select', { id: 'sound' });
+soundSelect.setAttribute('aria-label', 'Sound of the track');
+SOUND_GROUPS.forEach(([name, sounds], g) => {
+  const group = el('optgroup', { label: name });
+  group.append(...sounds.map((s, i) => new Option(s, String(g * 8 + i))));
+  soundSelect.append(group);
+});
+/** The side panel: the sound of the track, then its stored effects. */
+function showSound() {
+  const t = track();
+  if (!t) return;
+  soundSelect.value = String(t.playbackInfo.program);
+  renderGear(t.name, gear, trackIndex, fromFile, t.staves.some(s => s.isPercussion) ? null : soundSelect);
+}
+soundSelect.onchange = () => {
+  const program = Number(soundSelect.value);
+  whenDrawn(() => {
+    const t = track();
+    if (!t) return;
+    const changes = measures.soundChanges(t);
+    run(measures.setSound(t, program));
+    if (changes) toast(`This sound now covers the whole track: ${count(changes, 'sound change')} along the way removed. Ctrl+Z brings ${changes === 1 ? 'it' : 'them'} back.`);
+    else laterWhilePlaying();
+  });
+};
 
 // ---------- options ----------
 const dynamicsSelect = $<HTMLSelectElement>('dynamics');
@@ -694,6 +816,7 @@ api.playbackRangeHighlightChanged.on(({ startBeat: a, endBeat: b }) => {
     // a plain click is not a selection
     range = first === last ? null : { from: first.absoluteDisplayStart, to: last.absoluteDisplayStart + edit.beatTicks(last), bars: [first.voice.bar.index + 1, last.voice.bar.index + 1] };
   }
+  showMeasure();
   updateScales();
 });
 

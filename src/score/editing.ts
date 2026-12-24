@@ -28,7 +28,7 @@ export class History {
   get canRedo() { return this.undone.length > 0; }
 }
 
-const setProps = <T extends object>(target: T, values: Partial<T>): Edit => {
+export const setProps = <T extends object>(target: T, values: Partial<T>): Edit => {
   const old = Object.fromEntries(Object.keys(values).map(k => [k, target[k as keyof T]])) as Partial<T>;
   return { apply: () => void Object.assign(target, values), revert: () => void Object.assign(target, old) };
 };
@@ -38,14 +38,14 @@ export const openStrings = (staff: Staff) => [...staff.tuning].reverse().map(p =
 export const isWritable = (staff: Staff) => staff.isStringed && !staff.isPercussion;
 export const isFullBarRest = (beat: Beat) => beat.isRest && beat.voice.beats.length === 1;
 export const beatTicks = (beat: Beat) => (isFullBarRest(beat) ? barTicks(beat.voice.bar) : beat.playbackDuration);
-const barTicks = (bar: Bar) => bar.masterBar.calculateDuration();
+export const barTicks = (bar: Bar) => bar.masterBar.calculateDuration();
 const pulse = (bar: Bar) => {
   const { timeSignatureNumerator: n, timeSignatureDenominator: d } = bar.masterBar;
   return d >= 8 && n % 3 === 0 && n > 3 ? (QUARTER * 4 * 3) / d : QUARTER;
 };
 export const barSpan = (bar: Bar, start: number): BarSpan => ({ start, ticks: barTicks(bar), beatTicks: pulse(bar) });
 
-function newBeat(value: WrittenValue): Beat {
+export function newBeat(value: WrittenValue): Beat {
   const beat = new model.Beat();
   beat.isEmpty = false;
   beat.duration = value.duration as alphaTab.model.Duration;

@@ -9,7 +9,7 @@
 <nav aria-label="Contents">
   <a class="top" href="./">Open GuitarBro</a>
   <a class="lang" href="./guida.html" lang="it">Italiano</a>
-  <a href="#start">First steps</a><a href="#screen">The screen</a><a href="#files">Files</a><a href="#play">Playback</a><a href="#select">Selecting a part</a><a href="#edit">Editing</a><a href="#record">Recording</a><a href="#hear">Hearing yourself</a><a href="#scales">Scales and improvising</a><a href="#effects">Effects</a><a href="#settings">Settings</a><a href="#keys">Keyboard shortcuts</a><a href="#trouble">When something is wrong</a><a href="#limits">Current limits</a>
+  <a href="#start">First steps</a><a href="#screen">The screen</a><a href="#files">Files</a><a href="#play">Playback</a><a href="#select">Selecting a part</a><a href="#edit">Editing</a><a href="#measures">Tempo and time signature</a><a href="#record">Recording</a><a href="#hear">Hearing yourself</a><a href="#scales">Scales and improvising</a><a href="#effects">Sound and effects</a><a href="#settings">Settings</a><a href="#keys">Keyboard shortcuts</a><a href="#trouble">When something is wrong</a><a href="#limits">Current limits</a>
 </nav>
 <main>
 <h1>GuitarBro user guide</h1>
@@ -71,7 +71,22 @@
 <li><b>+4 bars</b> adds bars at the end of the song.</li>
 <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes, <kbd>Ctrl</kbd>+<kbd>Y</kbd> redoes. A whole recording counts as one step.</li>
 </ul>
-<p>If you edit during playback, the sound follows after you pause.</p>
+<p>If you edit during playback, the sound follows after you pause. This includes tempo and sound of the track.</p>
+
+<h2 id="measures">Tempo and time signature</h2>
+<p>Next to the bar number you see the tempo and the time signature at the playhead or at the cursor. Click one to change it. A window tells you what is about to change and waits for your confirmation.</p>
+<ul>
+<li><b>Nothing selected:</b> the whole song changes, on every track.</li>
+<li><b>A part selected:</b> only that part changes. After it the music goes back to its own tempo and time signature.</li>
+</ul>
+<p>The tempo counts quarter notes per minute, from 20 to 400. To play slower without changing the song, use the speed instead.</p>
+<h3>What happens to the notes</h3>
+<p>When you change the time signature you choose one of two ways. The window counts the notes involved and proposes the one that removes none.</p>
+<ul>
+<li><b>Keep the bars:</b> every bar stays where it is. If it gets shorter, what no longer fits is cut. If it gets longer, rests fill it.</li>
+<li><b>Keep every note:</b> the music stays in order and the bar lines move, so the number of bars changes. A note across a bar line is written as two tied notes. Repeat signs stay on a bar line: where one falls inside a bar, rests complete it.</li>
+</ul>
+<p>If a tuplet falls across a new bar line, bar lines cannot move: the app tells you and changes nothing. One <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings everything back. The changes are saved in the .gp file and open in Guitar Pro.</p>
 
 <h2 id="record">Recording</h2>
 <img src="./guide/record.png" alt="Recording, with the live strip under the score" width="1500" height="950">
@@ -158,7 +173,8 @@
 <li>When you find something good, press <kbd>R</kbd> and keep it.</li>
 </ol>
 
-<h2 id="effects">Effects</h2>
+<h2 id="effects">Sound and effects</h2>
+<p><b>Sound</b>, in the right panel, gives the track one of 128 built-in sounds. Playback and Hear yourself use it, and it is saved in the file. If the track changed sound along the way, the new one replaces them all; <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings them back. Drum tracks keep their kit.</p>
 <p>For <b>.gp</b> files saved by Guitar Pro 7 or 8, the right panel shows amps and pedals of each sound, and the master effects. Dials show the stored positions. Effects that are switched off are dimmed. For now they are only shown: playback does not apply them. Older formats do not expose them.</p>
 
 <h2 id="settings">Settings</h2>

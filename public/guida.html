@@ -9,7 +9,7 @@
 <nav aria-label="Indice">
   <a class="top" href="./">Apri GuitarBro</a>
   <a class="lang" href="./guide.html" lang="en">English</a>
-  <a href="#start">Primi passi</a><a href="#screen">Lo schermo</a><a href="#files">File</a><a href="#play">Riproduzione</a><a href="#select">Selezionare una parte</a><a href="#edit">Modificare</a><a href="#record">Registrare</a><a href="#hear">Sentirsi mentre si suona</a><a href="#scales">Scale e improvvisazione</a><a href="#effects">Effetti</a><a href="#settings">Impostazioni</a><a href="#keys">Scorciatoie</a><a href="#trouble">Se qualcosa non va</a><a href="#limits">Limiti attuali</a>
+  <a href="#start">Primi passi</a><a href="#screen">Lo schermo</a><a href="#files">File</a><a href="#play">Riproduzione</a><a href="#select">Selezionare una parte</a><a href="#edit">Modificare</a><a href="#measures">BPM e metro</a><a href="#record">Registrare</a><a href="#hear">Sentirsi mentre si suona</a><a href="#scales">Scale e improvvisazione</a><a href="#effects">Suono ed effetti</a><a href="#settings">Impostazioni</a><a href="#keys">Scorciatoie</a><a href="#trouble">Se qualcosa non va</a><a href="#limits">Limiti attuali</a>
 </nav>
 <main>
 <h1>Guida di GuitarBro</h1>
@@ -71,7 +71,22 @@
 <li><b>+4 bars</b> aggiunge battute alla fine del brano.</li>
 <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> annulla, <kbd>Ctrl</kbd>+<kbd>Y</kbd> ripete. Un'intera registrazione conta come un passo solo.</li>
 </ul>
-<p>Se modifichi durante la riproduzione, il suono si aggiorna quando metti in pausa.</p>
+<p>Se modifichi durante la riproduzione, il suono si aggiorna quando metti in pausa. Vale anche per i BPM e per il suono della traccia.</p>
+
+<h2 id="measures">BPM e metro</h2>
+<p>Accanto al numero di battuta vedi i BPM e il metro nel punto in cui è la riproduzione o il cursore. Cliccali per cambiarli. Una finestra dice cosa sta per cambiare e aspetta la tua conferma.</p>
+<ul>
+<li><b>Senza selezione:</b> cambia tutto il brano, su ogni traccia.</li>
+<li><b>Con una parte selezionata:</b> cambia solo quella. Dopo, la musica torna ai suoi BPM e al suo metro.</li>
+</ul>
+<p>I BPM contano le semiminime al minuto, da 20 a 400. Per suonare più lento senza cambiare il brano usa invece la velocità.</p>
+<h3>Cosa succede alle note</h3>
+<p>Quando cambi il metro scegli tra due modi. La finestra conta le note coinvolte e propone quello che non ne toglie nessuna.</p>
+<ul>
+<li><b>Keep the bars:</b> ogni battuta resta dov'è. Se si accorcia, quello che non ci sta più viene tagliato. Se si allunga, viene completata con pause.</li>
+<li><b>Keep every note:</b> la musica resta in ordine e si spostano le stanghette, quindi cambia il numero di battute. Una nota a cavallo di una stanghetta viene scritta come due note legate. I ritornelli restano su una stanghetta: se uno cade dentro una battuta, questa viene completata con pause.</li>
+</ul>
+<p>Se un gruppo irregolare, come una terzina, cade a cavallo di una nuova stanghetta, le stanghette non si possono spostare: l'app lo dice e non cambia nulla. Un solo <kbd>Ctrl</kbd>+<kbd>Z</kbd> riporta tutto com'era. Le modifiche vengono salvate nel file .gp e si aprono in Guitar Pro.</p>
 
 <h2 id="record">Registrare</h2>
 <img src="./guide/record.png" alt="Registrazione, con la striscia dal vivo sotto lo spartito" width="1500" height="950">
@@ -159,7 +174,8 @@
 <li>Quando trovi qualcosa di buono, premi <kbd>R</kbd> e tienilo.</li>
 </ol>
 
-<h2 id="effects">Effetti</h2>
+<h2 id="effects">Suono ed effetti</h2>
+<p><b>Sound</b>, nel pannello a destra, dà alla traccia uno dei 128 suoni inclusi. Lo usano la riproduzione e Hear yourself, e viene salvato nel file. Se la traccia cambiava suono lungo il brano, quello nuovo li sostituisce tutti; <kbd>Ctrl</kbd>+<kbd>Z</kbd> li riporta. Le tracce di batteria tengono il loro kit.</p>
 <p>Per i file <b>.gp</b> salvati da Guitar Pro 7 o 8, il pannello a destra mostra ampli e pedali di ogni suono e gli effetti del master. Le manopole indicano le posizioni salvate. Gli effetti spenti sono attenuati. Per ora vengono solo mostrati: la riproduzione non li applica. I formati più vecchi non li rendono leggibili.</p>
 
 <h2 id="settings">Impostazioni</h2>

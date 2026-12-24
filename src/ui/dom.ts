@@ -7,6 +7,14 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: object 
   return e;
 }
 
+/** One of the drawings declared at the top of the page. */
+export function icon(name: string) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+
 export const press = (button: HTMLElement, on: boolean) => button.setAttribute('aria-pressed', String(on));
 
 let toastTimer = 0;
