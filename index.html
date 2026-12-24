@@ -76,13 +76,13 @@
   <canvas id="live" hidden></canvas>
 </main>
 <section id="neck" aria-label="Scales and live notes" hidden>
-  <div class="side"><div class="from"><select id="scaleFrom" aria-label="Find scales in"><option value="track">This track</option><option value="all">All tracks</option></select><span id="neckFrom"></span></div><div id="scales"></div></div>
+  <div class="side"><div class="from"><select id="scaleFrom" aria-label="Find scales in"><option value="track">This track</option><option value="all">All tracks</option></select><span id="neckFrom"></span><button type="button" id="lockScale" class="toggle" title="Keep this scale on every track and part (K)">Lock</button></div><div id="scales"></div></div>
   <div class="board">
     <div class="tools">
       <select id="neckInstrument" title="Your instrument" aria-label="Your instrument"></select>
       <select id="neckSide" title="Point of view" aria-label="Point of view"><option value="player">Player's view</option><option value="tab">Tab order</option></select>
       <select id="neckLabels" aria-label="Labels"><option value="names">Note names</option><option value="degrees">Degrees</option></select>
-      <span class="key root">Root</span><span class="key played">In the music</span><span class="key inScale">In the scale</span><span class="key live">You</span>
+      <span class="key root">Root</span><span class="key played">In the music</span><span class="key inScale">In the scale</span><span class="key playing">Playing</span><span class="key live">You</span>
       <span id="listening" role="status"></span>
     </div>
     <canvas id="neckCanvas"></canvas>

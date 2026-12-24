@@ -110,13 +110,18 @@
 <h3>Ridurre il ritardo</h3>
 <ol>
 <li>Usa cuffie o casse col cavo. Il Bluetooth da solo aggiunge di solito più di un decimo di secondo.</li>
-<li>Nelle impostazioni premi <b>Test output</b>: mostra il ritardo dell'uscita indicato dal browser. Sotto i 20 ms quasi nessuno lo nota. L'hardware può aggiungere ancora qualcosa.</li>
+<li>Nelle impostazioni premi <b>Test output</b>: mostra il ritardo dell'uscita indicato dal browser. Su Windows aspettati circa 40-70 ms: è il minimo che un browser riesce a fare lì, e si sente.</li>
 <li>Imposta <b>Response</b> su <b>Fastest</b>. Se il suono gracchia, passa a quello dopo.</li>
 <li>Prova tutti i dispositivi di uscita: una scheda audio esterna è di solito più rapida di quella integrata.</li>
 <li>In Windows, apri le proprietà del dispositivo di uscita e disattiva i miglioramenti audio.</li>
 <li>Chiudi i programmi pesanti e collega il portatile alla corrente.</li>
 </ol>
-<p>Un browser non può usare i driver ASIO, quindi una DAW con ASIO può sempre scendere di più.</p>
+<h3>Suonare senza ritardo percepibile</h3>
+<p>Un browser non può usare i driver ASIO. Fai produrre il tuo suono a qualcos'altro e spegni <b>Hear yourself</b>: GuitarBro scrive e mostra comunque le tue note.</p>
+<ul>
+<li><b>Chitarra:</b> usa il direct monitoring della scheda audio. Non ha ritardo.</li>
+<li><b>Tastiera MIDI:</b> suona uno strumento virtuale in una DAW con ASIO e buffer piccolo, oppure usa una tastiera con suoni propri. Se poi la tastiera sparisce da GuitarBro, il suo driver serve un programma alla volta: apri prima GuitarBro, o usa una porta MIDI virtuale.</li>
+</ul>
 
 <h2 id="scales">Scale e improvvisazione</h2>
 <img src="./guide/scales.png" alt="Pannello delle scale con il manico di una chitarra e la nota suonata in verde" width="1500" height="950">
@@ -127,7 +132,8 @@
 <li><b>All tracks</b> guarda tutti gli strumenti insieme, batteria esclusa. È la scelta migliore per fare un assolo su un brano.</li>
 <li>Le scale sono in classifica, dalla più adatta alla meno adatta. La percentuale è la parte di tempo suonata su note della scala: 100% vuol dire che ci stanno tutte. Accanto trovi le note che restano fuori. Sotto il 50% le scale non compaiono.</li>
 <li>Molte scale hanno le stesse note, per esempio Mi minore e Sol maggiore. A pari percentuale viene prima quella sulla cui tonica la musica si appoggia di più.</li>
-<li>Clicca una scala per mostrarla. Resta scelta mentre ti muovi nel brano, finché è ancora adatta.</li>
+<li>Clicca una scala per mostrarla. Resta scelta finché è adatta alla musica mostrata.</li>
+<li><b>Lock</b>, o <kbd>K</kbd>, ferma la rilevazione: la scala resta su ogni traccia, parte e strumento finché non lo premi di nuovo o apri un altro brano. Anche a scala bloccata puoi cliccarne un'altra nell'elenco.</li>
 </ul>
 <p>Le note sono in notazione inglese: C è Do, D Re, E Mi, F Fa, G Sol, A La, B Si.</p>
 <h3>Leggere il manico o la tastiera</h3>
@@ -136,7 +142,8 @@
 <tr><td>Arancio</td><td>Tonica della scala.</td></tr>
 <tr><td>Grigio chiaro</td><td>Note della scala presenti nella musica. Durante la riproduzione, quelle della battuta in corso: note sicure su cui fermarsi.</td></tr>
 <tr><td>Grigio scuro</td><td>Le altre note della scala.</td></tr>
-<tr><td>Verde</td><td>Quello che stai suonando. Sul manico, un contorno verde segna gli altri punti in cui trovi la stessa nota.</td></tr>
+<tr><td>Blu</td><td>Quello che sta suonando la traccia selezionata, durante la riproduzione. Se il manico è quello della traccia, le note sono sulla corda e sul tasto della tab. Su un altro strumento si spostano di ottava se non ci stanno.</td></tr>
+<tr><td>Verde</td><td>Quello che stai suonando. Sul manico, un contorno verde segna gli altri punti in cui trovi la stessa nota. Col bordo blu, tu e la traccia siete sulla stessa nota.</td></tr>
 </table>
 <ul>
 <li><b>Il tuo strumento</b> può essere diverso dalla traccia: leggi una linea di basso e la vedi su una chitarra, in varie accordature, o su una tastiera.</li>
@@ -178,6 +185,7 @@
 <tr><td><kbd>Spazio</kbd></td><td>Play, pausa</td></tr>
 <tr><td><kbd>R</kbd></td><td>Avvia e ferma la registrazione</td></tr>
 <tr><td><kbd>M</kbd> <kbd>L</kbd></td><td>Metronomo, loop</td></tr>
+<tr><td><kbd>K</kbd></td><td>Blocca o sblocca la scala</td></tr>
 <tr><td><kbd>N</kbd> <kbd>H</kbd></td><td>Pannello scale, sentirsi mentre si suona</td></tr>
 <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Movimento precedente e successivo</td></tr>
 <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Corda sopra e sotto</td></tr>

@@ -1,11 +1,11 @@
 import { assignFrets } from '../core/fretting';
 import { DEGREES, matchScales, NOTE_NAMES, scaleHas, type HeardNote, type ScaleMatch } from '../core/scales';
-import { $, el } from './dom';
+import { $, el, press } from './dom';
 
 export type NeckView = 'neck' | 'keyboard';
 export type NeckLabels = 'names' | 'degrees';
 const FRETS = 24, LOW_KEY = 24, HIGH_KEY = 96;
-const COLORS = { root: '#e08a4a', played: '#c3c6cb', scale: '#4a4e55', live: '#5fd08a', ink: '#17181a', text: '#d9dbde', line: '#4a4d53', muted: '#7f838a' };
+const COLORS = { root: '#e08a4a', played: '#c3c6cb', scale: '#4a4e55', live: '#5fd08a', playing: '#62b0f5', ink: '#17181a', text: '#d9dbde', line: '#4a4d53', muted: '#7f838a' };
 const isBlack = (pitch: number) => [1, 3, 6, 8, 10].includes(pitch % 12);
 
 /** Scales that fit the selected music, drawn on the neck or the keyboard with the incoming notes on top. */
@@ -21,14 +21,35 @@ export class NeckPanel {
   private pinned = '';
   private bar: Set<number> | null = null;
   private live: number[] = [];
+  private playing: number[] = [];
+  /** Where the playing notes sit, as `string:fret`. */
+  private playingAt = new Set<string>();
+  private locked = false;
   private readonly canvas = $<HTMLCanvasElement>('neckCanvas');
 
-  constructor() { new ResizeObserver(() => this.draw()).observe(this.canvas); }
+  constructor() {
+    new ResizeObserver(() => this.draw()).observe(this.canvas);
+    $('lockScale').onclick = () => this.lock(!this.locked);
+  }
+
+  /** A locked scale stays, whatever track or part is shown, until it is unlocked. */
+  lock(on = !this.locked) {
+    const changed = this.locked !== on && !(on && !this.chosen);
+    if (!changed) return;
+    this.locked = on;
+    press($('lockScale'), on);
+    $('lockScale').textContent = on ? 'Locked' : 'Lock';
+    $<HTMLSelectElement>('scaleFrom').disabled = on;
+    this.onUnlock();
+  }
+  /** Asks for the music again, since a locked panel ignores it. */
+  onUnlock = () => {};
 
   /** @param open open string pitches, lowest first; empty when the track has no strings */
   setMusic(notes: HeardNote[], from: string, open: number[]) {
     this.open = open.length ? open : [40, 45, 50, 55, 59, 64];
     this.used = new Set(notes.map(n => n.pitch % 12));
+    if (this.locked) { this.draw(); return; }
     this.matches = matchScales(notes);
     const id = (m: ScaleMatch) => `${m.root}:${m.name}`;
     this.chosen = this.matches.find(m => id(m) === this.pinned) ?? this.matches[0] ?? null;
@@ -50,12 +71,30 @@ export class NeckPanel {
     this.draw();
   }
 
+  /** What the panel shows, for tests. */
+  get shown() { return { scale: this.chosen && `${NOTE_NAMES[this.chosen.root]} ${this.chosen.name}`, playing: this.playing, places: [...this.playingAt] }; }
+
   /** Pitch classes of the bar being played, or null when the player is still. */
   setBar(pitchClasses: Set<number> | null) { this.bar = pitchClasses; this.draw(); }
 
   setLive(pitches: number[]) {
     if (pitches.length === this.live.length && pitches.every((p, i) => p === this.live[i])) return;
     this.live = pitches;
+    this.draw();
+  }
+
+  /** Notes of the track at the playhead; `string` counts from the lowest, 0 when the neck is another instrument's. */
+  setPlaying(notes: { pitch: number; string: number }[]) {
+    if (!notes.length && !this.playing.length) return;
+    const [low, high] = this.view === 'keyboard' ? [LOW_KEY, HIGH_KEY] : [this.open[0], this.open[this.open.length - 1] + FRETS];
+    // a bass line read on a guitar moves up by octaves until it fits
+    let shift = 0;
+    while (notes.some(n => n.pitch + shift < low) && notes.every(n => n.pitch + shift + 12 <= high)) shift += 12;
+    while (notes.some(n => n.pitch + shift > high) && notes.every(n => n.pitch + shift - 12 >= low)) shift -= 12;
+    this.playing = notes.map(n => n.pitch + shift);
+    const exact = !shift && notes.every(n => n.string > 0);
+    this.playingAt = new Set(exact ? notes.map(n => `${n.string - 1}:${n.pitch - this.open[n.string - 1]}`)
+      : this.view === 'neck' && notes.length ? assignFrets([this.playing], this.open)[0].map(f => `${f.string - 1}:${f.fret}`) : []);
     this.draw();
   }
 
@@ -98,15 +137,16 @@ export class NeckPanel {
     const r = Math.min(9, (bottom - top) / (n - 1) / 2 - 0.5, fretW / 2 - 1);
     const best = new Set((this.live.length ? assignFrets([this.live], this.open)[0] : []).map(f => `${f.string - 1}:${f.fret}`));
     for (let s = 0; s < n; s++) for (let f = 0; f <= FRETS; f++) {
-      const pitch = this.open[s] + f, tone = this.tone(pitch), sounding = this.live.includes(pitch), main = best.has(`${s}:${f}`);
-      if (!tone && !sounding) continue;
+      const pitch = this.open[s] + f, tone = this.tone(pitch), sounding = this.live.includes(pitch), main = best.has(`${s}:${f}`), playing = this.playingAt.has(`${s}:${f}`);
+      if (!tone && !sounding && !playing) continue;
       g.beginPath();
-      g.arc(x(f), y(s), main ? r + 1 : r, 0, Math.PI * 2);
-      g.fillStyle = main ? COLORS.live : tone ?? COLORS.ink;
+      g.arc(x(f), y(s), main || playing ? r + 1 : r, 0, Math.PI * 2);
+      g.fillStyle = main ? COLORS.live : playing ? COLORS.playing : tone ?? COLORS.ink;
       g.fill();
       // the same pitch can be played elsewhere on the neck: outline those places
+      if (main && playing) { g.strokeStyle = COLORS.playing; g.lineWidth = 2; g.stroke(); }
       if (sounding && !main) { g.strokeStyle = COLORS.live; g.lineWidth = 2; g.stroke(); }
-      g.fillStyle = main || tone === COLORS.root || tone === COLORS.played ? COLORS.ink : COLORS.text;
+      g.fillStyle = main || playing || tone === COLORS.root || tone === COLORS.played ? COLORS.ink : COLORS.text;
       g.fillText(this.label(pitch), x(f), y(s) + 0.5);
     }
   }
@@ -118,11 +158,12 @@ export class NeckPanel {
     g.font = '10px "Segoe UI", sans-serif';
     for (const black of [false, true]) for (let p = LOW_KEY; p <= HIGH_KEY; p++) {
       if (isBlack(p) !== black) continue;
-      const k = place(p), sounding = this.live.includes(p), tone = this.tone(p);
-      g.fillStyle = sounding ? COLORS.live : black ? '#17181a' : '#8b8f96';
+      const k = place(p), mine = this.live.includes(p), playing = this.playing.includes(p), sounding = mine || playing, tone = this.tone(p);
+      g.fillStyle = mine ? COLORS.live : playing ? COLORS.playing : black ? '#17181a' : '#8b8f96';
       g.fillRect(k.x, 0, k.w, k.h);
       if (black) { g.strokeStyle = '#33363b'; g.lineWidth = 1; g.strokeRect(k.x + 0.5, 0.5, k.w - 1, k.h - 1); }
       const cx = k.x + k.w / 2, cy = k.h - 12;
+      if (mine && playing) { g.fillStyle = COLORS.playing; g.fillRect(k.x, k.h - 4, k.w, 4); }
       if (tone && !sounding) {
         g.beginPath();
         g.arc(cx, cy, Math.min(8, k.w / 2 - 0.5), 0, Math.PI * 2);

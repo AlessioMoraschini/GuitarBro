@@ -110,13 +110,18 @@
 <h3>Reducing the delay</h3>
 <ol>
 <li>Use wired headphones or speakers. Bluetooth alone usually adds more than a tenth of a second.</li>
-<li>In Settings, press <b>Test output</b>. It shows the delay of the output reported by the browser. Under 20 ms most players do not notice it. Hardware may add a little more.</li>
+<li>In Settings, press <b>Test output</b>. It shows the delay of the output reported by the browser. On Windows expect about 40 to 70 ms: it is the least a browser can do there, and you will feel it.</li>
 <li>Set <b>Response</b> to <b>Fastest</b>. If the sound crackles, go one step safer.</li>
 <li>Try each output device: an audio interface is usually quicker than the sound chip of the computer.</li>
 <li>In Windows, open the properties of the output device and turn off audio enhancements.</li>
 <li>Close programs that use a lot of processor time, and plug in the laptop.</li>
 </ol>
-<p>A browser cannot use ASIO drivers, so a DAW with ASIO can always go lower.</p>
+<h3>Playing with no delay you can feel</h3>
+<p>A browser cannot use ASIO drivers. Let something else make your sound, and switch <b>Hear yourself</b> off. GuitarBro still writes and shows your notes.</p>
+<ul>
+<li><b>Guitar:</b> use the direct monitoring of your audio interface. It has no delay.</li>
+<li><b>MIDI keyboard:</b> play a virtual instrument in a DAW through ASIO with a small buffer, or use a keyboard with its own sound. If the keyboard then disappears from GuitarBro, its driver serves one program at a time: open GuitarBro first, or use a virtual MIDI port.</li>
+</ul>
 
 <h2 id="scales">Scales and improvising</h2>
 <img src="./guide/scales.png" alt="Scales panel with the neck of a guitar and the played note in green" width="1500" height="950">
@@ -127,7 +132,8 @@
 <li><b>All tracks</b> looks at every instrument together, drums excluded. It is the best choice to solo over a song.</li>
 <li>Scales are listed from the best match to the worst. The percentage is the share of playing time spent on notes of the scale: 100% means that every note belongs to it. Notes left out are written beside it. Scales under 50% are not shown.</li>
 <li>Many scales share the same notes, for example E minor and G major. When percentages are equal, the one whose root the music leans on comes first.</li>
-<li>Click a scale to show it. It stays chosen while you move around the song, as long as it still fits.</li>
+<li>Click a scale to show it. It stays chosen as long as it fits the music shown.</li>
+<li><b>Lock</b>, or <kbd>K</kbd>, stops the detection: the scale stays on every track, part and instrument until you press it again or open another song. While it is locked you can still click another scale of the list.</li>
 </ul>
 <h3>Reading the neck or the keyboard</h3>
 <table>
@@ -135,7 +141,8 @@
 <tr><td>Orange</td><td>Root of the scale.</td></tr>
 <tr><td>Light grey</td><td>Notes of the scale that are in the music. During playback, those of the bar being played: safe notes to rest on.</td></tr>
 <tr><td>Dark grey</td><td>Other notes of the scale.</td></tr>
-<tr><td>Green</td><td>What you are playing. On the neck, a green outline marks other places for the same note.</td></tr>
+<tr><td>Blue</td><td>What the selected track is playing, during playback. When the neck is the one of the track, the notes are on the string and fret of the tab. On another instrument they move by octaves if they do not fit.</td></tr>
+<tr><td>Green</td><td>What you are playing. On the neck, a green outline marks other places for the same note. With a blue edge, you and the track are on the same note.</td></tr>
 </table>
 <ul>
 <li><b>Your instrument</b> can differ from the track: read a bass line and see it on a guitar, in several tunings, or on a keyboard.</li>
@@ -177,6 +184,7 @@
 <tr><td><kbd>Space</kbd></td><td>Play, pause</td></tr>
 <tr><td><kbd>R</kbd></td><td>Start and stop recording</td></tr>
 <tr><td><kbd>M</kbd> <kbd>L</kbd></td><td>Metronome, loop</td></tr>
+<tr><td><kbd>K</kbd></td><td>Lock or unlock the scale</td></tr>
 <tr><td><kbd>N</kbd> <kbd>H</kbd></td><td>Scales panel, hear yourself</td></tr>
 <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Previous and next beat</td></tr>
 <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>String above and below</td></tr>

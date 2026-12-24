@@ -25,6 +25,8 @@ const api = new alphaTab.AlphaTabApi($('score'), {
   core: { fontDirectory: './font/', includeNoteBounds: true },
   display: { staveProfile: StaveProfile[prefs.view], scale: 0.9, resources: pageColors() },
   player: {
+    // the default keeps mute, volume and clicks waiting
+    bufferTimeInMilliseconds: 200,
     playerMode: alphaTab.PlayerMode.EnabledSynthesizer, soundFont: './soundfont/sonivox.sf2',
     scrollElement: $('scroll'), enableUserInteraction: true,
   },
@@ -76,6 +78,7 @@ function openScore(score: alphaTab.model.Score, name: string, fx: GearFx | null,
   api.stop();
   history.clear();
   range = null;
+  neck.lock(false);
   gear = fx; fromFile = isFile; fileName = name;
   trackIndex = 0;
   waiting.length = 0;
@@ -126,13 +129,25 @@ function draw(render: () => void) {
   render();
 }
 
+/** Lets the screen answer the key first; a hidden window never paints, so it does not wait for that. */
+function afterPaint(action: () => void) {
+  let done = false;
+  const once = () => { if (!done) { done = true; action(); } };
+  requestAnimationFrame(() => setTimeout(once));
+  setTimeout(once, 60);
+}
+
 /** Editing during playback redraws at once, but the sound is rebuilt when the player pauses. */
-function refresh() {
+function refresh(from?: number) {
   const score = api.score!;
   score.finish(api.settings);
   trackIndex = Math.min(trackIndex, score.tracks.length - 1);
-  draw(() => api.renderTracks([score.tracks[trackIndex]]));
-  if ($('tracks').children.length !== score.tracks.length) navigator_.load(score); else navigator_.draw();
+  const sameTracks = $('tracks').children.length === score.tracks.length;
+  // bars before the change stay as they are; the one before may hold a slur or a tie into it
+  const firstChangedMasterBar = sameTracks && from !== undefined ? Math.max(0, from - 1) : undefined;
+  const tracks = [score.tracks[trackIndex]];
+  draw(() => afterPaint(() => api.renderTracks(tracks, { reuseViewport: true, firstChangedMasterBar })));
+  if (!sameTracks) navigator_.load(score); else navigator_.draw();
   updateScales();
   updateButtons();
   midiStale = true;
@@ -147,10 +162,10 @@ function syncMidi() {
   api.tickPosition = at;
 }
 
-function run(e: edit.Edit | null) {
+function run(e: edit.Edit | null, bar = cursor?.beat.voice.bar.index) {
   if (!e) return toast('That length does not fit here.');
   history.run(e);
-  refresh();
+  refresh(bar);
 }
 function travel(step: 'undo' | 'redo') {
   if (recorder || !history[step]()) return;
@@ -179,6 +194,7 @@ function placeCaret() {
   const s = staff();
   const b = cursor && s && edit.isWritable(s) ? tabBounds(cursor.beat) : null;
   caret.hidden = !b;
+  if (!drawing) caret.textContent = '';
   if (!b || !cursor || !s) return;
   if (!caret.isConnected) $('score').append(caret);
   const y = stringY(b.barBounds.visualBounds, s.tuning.length, cursor.string);
@@ -232,9 +248,9 @@ addEventListener('mouseup', () => setTimeout(() => {
 }));
 api.noteMouseDown.on(note => { if (!shift && !recorder && !preparing && note.isStringed) setCursor(note.beat, note.string); });
 api.postRenderFinished.on(() => {
-  placeCaret();
   restoring = true;
   drawn();
+  placeCaret();
   // alphaTab tidies up its own marks right after this event
   setTimeout(restoreSelection);
 });
@@ -248,6 +264,7 @@ function typeFret(digit: number) {
   const joined = typed.key === key && performance.now() - typed.at < 900 ? typed.fret * 10 + digit : digit;
   const fret = joined <= 24 ? joined : digit;
   typed = { fret, at: performance.now(), key };
+  caret.textContent = String(fret); // seen at once, the score follows
   run(edit.setFret(cursor.beat, cursor.string, fret, written()));
   if (!isPlaying()) { const note = cursor.beat.getNoteOnString(cursor.string); if (note && !midiStale) api.playNote(note); }
 }
@@ -446,13 +463,19 @@ function stopRecording() {
   leaveRecording();
   const result = take.finish(passes.slice(Math.max(0, from)));
   if (result.edit) {
-    whenDrawn(() => { run(result.edit); selectTrack(trackIndex, startBar); seek(startBar); });
+    whenDrawn(() => { run(result.edit, startBar); selectTrack(trackIndex, startBar); seek(startBar); });
     toast(`${result.notes} notes written.${result.dropped ? ` ${result.dropped} did not fit on the neck.` : ''} Ctrl+Z removes the take.`);
   } else toast('Nothing was heard. Check the source and the noise gate in Settings.');
   updateButtons();
 }
 
-const setLevel = (id: string, level: number) => $(id).style.setProperty('--level', `${level * 100}%`);
+const levels = new Map<string, string>();
+function setLevel(id: string, level: number) {
+  const text = `${Math.round(level * 100)}%`;
+  if (levels.get(id) === text) return; // called every frame
+  levels.set(id, text);
+  $(id).style.setProperty('--level', text);
+}
 function tick() {
   if (!recorder) return;
   setLevel('meter', recorder.level());
@@ -471,7 +494,7 @@ api.playerPositionChanged.on(e => {
 api.playerStateChanged.on(e => {
   const playing = e.state === alphaTab.synth.PlayerState.Playing;
   $('play').querySelector('use')!.setAttribute('href', playing ? '#i-pause' : '#i-play');
-  if (!playing) { showBar(null); if (recorder && !preparing) stopRecording(); syncMidi(); }
+  if (!playing) { showBar(null); neck.setPlaying([]); if (recorder && !preparing) stopRecording(); syncMidi(); }
 });
 
 // ---------- files ----------
@@ -653,6 +676,16 @@ function updateScales() {
   const where = !range ? prefs.scaleScope === 'all' ? 'whole song' : 'whole track' : range.bars[0] === range.bars[1] ? `part of bar ${range.bars[0]}` : `bars ${range.bars[0]} to ${range.bars[1]}`;
   neck.setMusic(notes, where, myInstrument().open);
 }
+neck.onUnlock = updateScales;
+
+/** Notes of the shown track as the playhead reaches them, on their own strings when the neck is the track's. */
+api.activeBeatsChanged.on(e => {
+  if (!prefs.neckOpen) return;
+  const s = staff();
+  if (!s || s.isPercussion) return neck.setPlaying([]);
+  const own = String(myInstrument().open) === String(edit.isWritable(s) ? edit.openStrings(s) : []);
+  neck.setPlaying(e.activeBeats.filter(b => b.voice.bar.staff.track.index === trackIndex).flatMap(b => b.notes).filter(n => !n.isDead).map(n => ({ pitch: n.realValue, string: own ? n.string : 0 })));
+});
 api.playbackRangeHighlightChanged.on(({ startBeat: a, endBeat: b }) => {
   if (restoring || drawing) return; // while redrawing, alphaTab drops marks on beats that are gone
   if (!a || !b) range = null;
@@ -755,9 +788,8 @@ async function testOutput() {
   button.disabled = true;
   text.textContent = 'Measuring';
   try {
-    const { buffer, device } = await measureDelay(prefs.output, prefs.response, prefs.volume / 100);
-    const total = buffer + device;
-    text.textContent = `Delay ${total} ms${total > 60 ? ', too long to play along: is it Bluetooth?' : total > 30 ? ', you may feel it' : ''}`;
+    const total = await measureDelay(prefs.output, prefs.response, prefs.volume / 100);
+    text.textContent = `Delay ${total} ms${total > 110 ? ', too long to play along: is it Bluetooth?' : total > 25 ? ', you may feel it: see the guide' : ''}`;
   } catch (e) { text.textContent = `Could not play: ${(e as Error).message}`; }
   button.disabled = false;
 }
@@ -787,7 +819,7 @@ addEventListener('keydown', e => {
   if (target.matches('input[type=range]')) return;
   if (/^\d$/.test(e.key)) return whenDrawn(() => typeFret(Number(e.key)));
   const actions: Record<string, () => void> = {
-    Escape: clearSelection,
+    Escape: clearSelection, k: () => { if (prefs.neckOpen) neck.lock(); },
     ArrowLeft: () => step(-1), ArrowRight: () => step(1),
     ArrowUp: () => cursor && setCursor(cursor.beat, cursor.string + 1), ArrowDown: () => cursor && setCursor(cursor.beat, cursor.string - 1),
     Delete: () => onNote(edit.deleteNote), Backspace: () => onNote(edit.deleteNote),
@@ -817,4 +849,4 @@ void fillSources();
 showNeck(prefs.neckOpen);
 // reconnect silently when permission was already granted
 navigator.permissions?.query({ name: 'midi' as PermissionName }).then(p => { if (p.state === 'granted') void enableMidi(); }).catch(() => {});
-Object.assign(window, { guitarBro: { api, history, idle: () => !drawing && !waiting.length, sounding: () => (recorder ?? listener)?.sounding() ?? null } }); // handy in the console and for end-to-end tests
+Object.assign(window, { guitarBro: { api, history, neck, idle: () => !drawing && !waiting.length, sounding: () => (recorder ?? listener)?.sounding() ?? null } }); // handy in the console and for end-to-end tests

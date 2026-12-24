@@ -48,6 +48,7 @@ If notes land late, raise the latency compensation. Use headphones when recordin
 | X, Delete | Dead note, remove note |
 | Space, R, M, L | Play, record, metronome, loop |
 | Drag, Shift+click, Esc | Select a part, clear the selection |
+| K | Lock the scale |
 | N, H | Scales panel, hear yourself |
 | Ctrl+Z, Ctrl+Y, Ctrl+S | Undo, redo, save |
 

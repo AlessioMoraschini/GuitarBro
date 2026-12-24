@@ -6,8 +6,8 @@ export interface MonitorOptions { program: number; output: string; volume: numbe
 export type Response = 'fastest' | 'fast' | 'safe' | 'safest';
 export const LATENCY_HINT: Record<Response, AudioContextLatencyCategory | number> = { fastest: 0, fast: 'interactive', safe: 0.04, safest: 0.1 };
 
-/** Milliseconds between a sound being made and leaving the device, as far as the browser knows. */
-export const outputDelay = (c: AudioContext) => ({ buffer: Math.round(c.baseLatency * 1000), device: Math.round((c.outputLatency || 0) * 1000) });
+/** Milliseconds between a sound being made and leaving the device, as far as the browser knows. Chrome counts its own buffer in it. */
+export const outputDelay = (c: AudioContext) => Math.round((c.outputLatency || c.baseLatency) * 1000);
 
 /** Bends only what would clip. Unlike a compressor it adds no delay (Chrome's looks 6 ms ahead). */
 function softClip(context: AudioContext) {
@@ -20,6 +20,22 @@ function softClip(context: AudioContext) {
 interface Voice { sources: AudioBufferSourceNode[]; envelope: GainNode[]; release: number }
 
 let soundFont: Promise<ArrayBuffer> | null = null;
+/** One audio engine for all sessions: opening one takes time, and the first notes would pay for it. */
+let shared: { context: AudioContext; response: Response } | null = null;
+let users = 0;
+let rest = 0;
+const buffers = new Map<Region, AudioBuffer>();
+function borrow(response: Response) {
+  if (shared && shared.response !== response && !users) { void shared.context.close(); shared = null; }
+  shared ??= { context: new AudioContext({ latencyHint: LATENCY_HINT[response] }), response };
+  clearTimeout(rest);
+  users++;
+  return shared.context;
+}
+function giveBack() {
+  if (--users) return;
+  rest = window.setTimeout(() => { if (!users) void shared?.context.suspend(); }, 5000);
+}
 const presets = new Map<number, Region[]>();
 const loadPreset = async (program: number) => {
   soundFont ??= fetch('./soundfont/sonivox.sf2').then(r => { if (!r.ok) throw new Error('Sounds could not be loaded.'); return r.arrayBuffer(); });
@@ -57,13 +73,13 @@ export async function measureDelay(output: string, response: Response, volume: n
 export class Monitor {
   private readonly context: AudioContext;
   private readonly master: GainNode;
-  private readonly buffers = new Map<Region, AudioBuffer>();
   private readonly voices = new Map<number, Voice>();
   private regions: Region[] = [];
   private bendCents = 0;
+  private closed = false;
 
   private constructor(response: Response) {
-    this.context = new AudioContext({ latencyHint: LATENCY_HINT[response] });
+    this.context = borrow(response);
     this.master = this.context.createGain();
   }
 
@@ -86,14 +102,12 @@ export class Monitor {
   /** Sounding voices, for tests. */
   get active() { return this.voices.size; }
 
-  get delay() { return outputDelay(this.context); }
-
   private buffer(r: Region) {
-    let buffer = this.buffers.get(r);
+    let buffer = buffers.get(r);
     if (!buffer) {
       buffer = this.context.createBuffer(1, r.samples.length, r.rate);
       buffer.copyToChannel(r.samples, 0);
-      this.buffers.set(r, buffer);
+      buffers.set(r, buffer);
     }
     return buffer;
   }
@@ -136,5 +150,11 @@ export class Monitor {
     for (const v of this.voices.values()) for (const s of v.sources) s.detune.value = this.bendCents;
   }
 
-  close() { this.voices.clear(); if (this.context.state !== 'closed') void this.context.close(); }
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    for (const pitch of [...this.voices.keys()]) this.noteOff(pitch);
+    setTimeout(() => this.master.disconnect(), 700); // let the last note fade
+    giveBack();
+  }
 }

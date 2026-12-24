@@ -232,7 +232,8 @@ const scenarios = {
     await js('document.getElementById("testInput").click()'); await until('/dB.*A2/.test(document.getElementById("testText").textContent)', 6000); await shot('settings');
     const heard = await text('testText');
     await js('document.getElementById("testOutput").click()'); await until('/^Delay \\d+ ms/.test(document.getElementById("delay").textContent)', 4000);
-    await js('pick("response", "safest")'); await until('/^Delay \\d{3} ms/.test(document.getElementById("delay").textContent)', 4000);
+    const ms = async () => Number((await text('delay')).match(/\d+/)?.[0]), fast = await ms();
+    await js('pick("response", "safest")'); await until('/^Delay \\d+ ms/.test(document.getElementById("delay").textContent)', 4000); assert(await ms() > fast + 30, `response: ${fast} then ${await ms()}`);
     await js('document.querySelector("#settings .primary").click()'); await sleep(200);
     assert(await text('testInput') === 'Test input', 'test must stop with the dialog');
     return `${before.join(' / ')} -> ${heard}`;
@@ -289,6 +290,23 @@ const scenarios = {
     await js('document.getElementById("neckToggle").click()'); await sleep(200);
     assert(await js('guitarBro.sounding()') === null, 'must stop listening when closed');
     return `whole song: ${whole}; bass bar 1: ${await top()}`;
+  }),
+
+  lock: () => browser('locked scale, notes of the track while it plays', {}, '', async ({ js, idle, key, shot }) => {
+    const shown = () => js('guitarBro.neck.shown'), show = async i => { await js(`document.querySelectorAll(".track")[${i}].querySelector(".name").click()`); await idle(); await sleep(200); };
+    await js('document.getElementById("neckToggle").click(); document.getElementById("countIn").click()'); await sleep(200);
+    await js('[...document.querySelectorAll(".scale")].find(b => b.textContent.startsWith("E minor pentatonic")).click()');
+    await js('document.getElementById("lockScale").click()');
+    for (const i of [1, 2, 0]) { await show(i); assert((await shown()).scale === 'E minor pentatonic', `track ${i}: ${(await shown()).scale}`); }
+    await js('pick("neckInstrument", "keyboard"); pick("neckInstrument", "track")'); assert((await shown()).scale === 'E minor pentatonic', 'instrument');
+    await js('bar(0)'); await show(2); await js('window.log = []; guitarBro.api.activeBeatsChanged.on(e => { const s = guitarBro.neck.shown, own = e.activeBeats.filter(b => b.voice.bar.staff.track.index === 2).flatMap(b => b.notes); log.push([own.map(n => n.realValue).join(), s.playing.join(), own.map(n => (n.string - 1) + ":" + n.fret).join(), s.places.join()]); }); document.getElementById("play").click()');
+    await sleep(3000); await shot('playing');
+    const log = await js('log'); assert(log.length > 4 && log.some(x => x[0]) && log.every(([a, b, c, d]) => a === b && c === d), JSON.stringify(log.slice(0, 5)));
+    await js('pick("neckInstrument", "guitar")'); await sleep(1500);
+    const moved = (await js('log')).filter(x => x[0]).at(-1); assert((moved[1] - moved[0]) % 12 === 0 && moved[1] >= 40 && moved[3], `on a guitar: ${moved}`);
+    await js('document.getElementById("play").click()'); await sleep(300); assert(!(await shown()).playing.length, 'cleared on pause');
+    await key('k'); assert(await js('document.getElementById("lockScale").textContent') === 'Lock', 'K unlocks');
+    return `${log.length} beats`;
   }),
 
   improvise: () => browser('improvise over a looped part without recording', {}, FAKE_MIDI + SPEAKER, async ({ js, until, shot }) => {
@@ -394,6 +412,17 @@ const scenarios = {
       return `${heard.join(' ')} -> ${(await js('tab(0,2,5)')).join(' | ')}`;
     });
   },
+
+  redraw: () => browser('partial redraw equals a full one', {}, '', async ({ js, idle }) => {
+    await js(`window.snap = () => [...document.querySelectorAll('.at-surface svg text')].map(t => { const r = t.getBoundingClientRect(); return t.textContent + Math.round(r.x) + ',' + Math.round(r.y); }).sort().join('|')`);
+    for (const [b, k] of [[1, '7'], [5, '5'], [7, '+']]) {
+      await js(`bar(${b})`); await sleep(100);
+      const digit = await js(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true })); document.getElementById('caret').textContent`);
+      assert(k === '+' || digit === k, 'the digit must show at once');
+      await idle(); await sleep(500); const part = await js('snap()'); await js('guitarBro.api.render()'); await sleep(900);
+      assert(part.length > 50 && part === await js('snap()'), `bar ${b + 1}`);
+    }
+  }),
 
   file: () => !process.env.GP_FILE ? console.log('skip file: set GP_FILE') : browser('Guitar Pro file', {}, '', async ({ js, until, shot, send }) => {
     const { result } = await send('Runtime.evaluate', { expression: 'document.getElementById("file")' });
