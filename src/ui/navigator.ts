@@ -1,7 +1,9 @@
 import type * as alphaTab from '@coderline/alphatab';
 import { $, el, press } from './dom';
 
-const ROW = 22, HEAD = 18, CELL = 20;
+const ROW = 26, HEAD = 20;
+/** Width of a bar, shared with the automation lane. */
+export const CELL = 20;
 type Track = alphaTab.model.Track;
 
 const PALETTE = ['#c9804f', '#5f93b5', '#6a9f78', '#b39a55', '#9072ab', '#b06a7d', '#559c94', '#7d88b8'];
@@ -14,7 +16,8 @@ export interface NavigatorHandlers {
   rename(track: Track, name: string): void;
   mute(track: Track, on: boolean): void;
   solo(track: Track, on: boolean): void;
-  volume(track: Track, value: number): void;
+  /** While the fader moves, then once when it is let go. */
+  volume(track: Track, value: number, done: boolean): void;
 }
 
 /** Bottom overview: one row per track, one cell per bar. */
@@ -52,10 +55,11 @@ export class Navigator {
         b.onclick = e => { e.stopPropagation(); info[key] = !info[key]; press(b, info[key]); apply(info[key]); };
         return b;
       };
-      const volume = el('input', { type: 'range', min: '0', max: '16', value: String(info.volume), title: 'Volume' });
+      const volume = el('input', { type: 'range', min: '0', max: '16', step: '0.1', value: String(info.volume), title: 'Volume' });
       volume.setAttribute('aria-label', `Volume ${t.name}`);
       volume.onclick = e => e.stopPropagation();
-      volume.oninput = () => this.on.volume(t, Number(volume.value));
+      volume.oninput = () => this.on.volume(t, Number(volume.value), false);
+      volume.onchange = () => this.on.volume(t, Number(volume.value), true);
       const row = el('div', { className: 'track' },
         el('button', { className: 'name', textContent: `${t.index + 1}. ${t.name}`, title: `${t.name}\nDouble-click to rename`, ondblclick: () => { if (this.on.canRename()) this.rename(t.index); } }),
         flag('M', 'Mute', 'isMute', v => this.on.mute(t, v)), flag('S', 'Solo', 'isSolo', v => this.on.solo(t, v)), volume);
@@ -104,6 +108,7 @@ export class Navigator {
   draw() {
     const { score, canvas } = this;
     if (!score) return;
+    [...$('tracks').querySelectorAll<HTMLInputElement>('input[type=range]')].forEach((v, i) => { if (score.tracks[i] && v !== document.activeElement) v.value = String(score.tracks[i].playbackInfo.volume); });
     [...$('tracks').children].forEach((r, i) => r.classList.toggle('on', i === this.track));
     const w = score.masterBars.length * CELL, h = HEAD + score.tracks.length * ROW, dpr = Math.min(devicePixelRatio, 32000 / w);
     canvas.width = w * dpr; canvas.height = h * dpr;
@@ -113,14 +118,14 @@ export class Navigator {
     g.font = '10px "Segoe UI", sans-serif';
     g.textBaseline = 'middle';
     score.masterBars.forEach((m, i) => {
-      g.fillStyle = m.section ? '#e08a4a' : '#7f838a';
+      g.fillStyle = m.section ? '#ffb84d' : '#7f838a';
       if (m.section) g.fillRect(i * CELL, 0, 2, HEAD);
       if (i % 4 === 0 || m.section) g.fillText(String(i + 1), i * CELL + 4, HEAD / 2);
     });
     score.tracks.forEach((t, r) => {
       const color = this.color(t);
       const y = HEAD + r * ROW;
-      if (r === this.track) { g.fillStyle = '#2b2e33'; g.fillRect(0, y, w, ROW); }
+      if (r === this.track) { g.fillStyle = '#2a2d35'; g.fillRect(0, y, w, ROW); }
       for (let i = 0; i < score.masterBars.length; i++) {
         const filled = t.staves.some(s => s.bars[i] && !s.bars[i].isRestOnly);
         g.globalAlpha = filled ? 0.8 : 0.09;

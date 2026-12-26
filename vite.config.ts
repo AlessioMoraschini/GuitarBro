@@ -16,11 +16,11 @@ const offline = () => ({
     const hash = createHash('sha256').update(files.join());
     for (const f of ['index.html', ...STATIC.slice(1).map(x => `public/${x}`)]) if (existsSync(f)) hash.update(readFileSync(f));
     const version = hash.digest('hex').slice(0, 10);
-    this.emitFile({ type: 'asset', fileName: 'sw.js', source: `const CACHE = 'guitarbro-${version}';
+    this.emitFile({ type: 'asset', fileName: 'sw.js', source: `const CACHE = 'narcissolo-${version}';
 const FILES = ${JSON.stringify(files)};
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: f.startsWith('assets/') ? 'default' : 'no-cache' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
-  .then(keys => Promise.all(keys.filter(k => k.startsWith('guitarbro-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+  .then(keys => Promise.all(keys.filter(k => /^(narcissolo|guitarbro)-/.test(k) && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;
   // the page itself comes from the network when possible, so updates arrive at the next opening

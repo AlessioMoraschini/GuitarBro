@@ -1,4 +1,5 @@
 import * as alphaTab from '@coderline/alphatab';
+import { point, type Point } from '../core/automation';
 import { splitTicks, type WrittenValue } from '../core/quantize';
 import { QUARTER } from '../core/types';
 import { barTicks, combine, newBeat, setProps, type Edit } from './editing';
@@ -53,6 +54,19 @@ export function setTempo(score: Score, bpm: number, part: { from: number; to: nu
     return setProps(m, { tempoAutomations: kept });
   }));
 }
+
+/** The tempo as changes along the song; it always has one at the start. */
+export function tempoPoints(score: Score): Point[] {
+  const points = score.masterBars.flatMap((m, bar) => m.tempoAutomations.map(a => ({ bar, ratio: a.ratioPosition, value: a.value, linear: a.isLinear, visible: a.isVisible, ...(a.text ? { text: a.text } : {}) })));
+  if (!points.length || points[0].bar || points[0].ratio) points.unshift(point(0, 0, DEFAULT_TEMPO));
+  return points;
+}
+export const writeTempo = (score: Score, points: Point[]): Edit => combine(...score.masterBars.map((m, bar) => setProps(m, {
+  tempoAutomations: points.filter(p => p.bar === bar).map(p => {
+    const a = new model.Automation();
+    return Object.assign(a, { type: model.AutomationType.Tempo, ratioPosition: p.ratio, value: p.value, isLinear: p.linear, isVisible: p.visible, text: p.text ?? '' });
+  }),
+})));
 
 // ---------- time signature ----------
 export interface Meter { numerator: number; denominator: number }
@@ -198,18 +212,23 @@ function fill(items: Item[], lo: number, hi: number, pulse: number): Beat[] | nu
   return out;
 }
 
+/** Where a moment of the old bars ends up. */
+export type MoveTo = (bar: number, ratio: number) => { bar: number; ratio: number };
+
 /** Changes the time signature of a run of bars on every track. Throws, changing nothing, when it cannot be written. */
-export function setMeter(score: Score, settings: alphaTab.Settings, from: number, to: number, meter: Meter, mode: MeterMode): Edit {
+export function setMeter(score: Score, settings: alphaTab.Settings, from: number, to: number, meter: Meter, mode: MeterMode): Edit & { move: MoveTo } {
   const old = { masters: score.masterBars, bars: staves(score).map(s => s.bars) };
   const work = copy(score, settings); // the bars on screen stay untouched for undo
   const { masterBars } = work, all = staves(work), length = ticksOf(meter);
   const pulse = meter.denominator >= 8 && meter.numerator % 3 === 0 && meter.numerator > 3 ? (QUARTER * 4 * 3) / meter.denominator : QUARTER;
   const masters = masterBars.slice(0, from), bars = all.map(s => s.bars.slice(0, from));
+  const moved = new Map<number, (ratio: number) => { bar: MasterBar; ratio: number }>();
 
   for (const stretch of stretches(masterBars, from, to, mode)) {
     const olds = stretch.map(i => masterBars[i]), first = olds[0], last = olds[olds.length - 1];
     if (first.isAnacrusis) { // a pickup bar is as long as its notes
       Object.assign(first, { timeSignatureNumerator: meter.numerator, timeSignatureDenominator: meter.denominator, timeSignatureCommon: false });
+      moved.set(first.index, ratio => ({ bar: first, ratio }));
       masters.push(first);
       all.forEach((s, k) => bars[k].push(s.bars[first.index]));
       continue;
@@ -239,6 +258,7 @@ export function setMeter(score: Score, settings: alphaTab.Settings, from: number
       return { bar: made[k], offset: tick - k * length };
     };
     olds.forEach((m, i) => {
+      moved.set(m.index, ratio => { const p = place(i, Math.round(ratio * lengths[i])); return { bar: p.bar, ratio: p.offset / length }; });
       if (m.section) { const p = place(i, 0).bar; p.section ??= m.section; }
       if (m.isDoubleBar) place(i, lengths[i] - 1).bar.isDoubleBar = true;
       for (const a of m.tempoAutomations) { const p = place(i, Math.round(a.ratioPosition * lengths[i])); a.ratioPosition = p.offset / length; p.bar.tempoAutomations.push(a); }
@@ -270,6 +290,13 @@ export function setMeter(score: Score, settings: alphaTab.Settings, from: number
       }
     });
   }
+  const targets = Array.from({ length: to - from + 1 }, (_, i) => moved.get(from + i)!), indexOf = new Map(masters.map((m, i) => [m, i])), added = masters.length - to - 1;
+  const move: MoveTo = (bar, ratio) => {
+    if (bar < from) return { bar, ratio };
+    if (bar > to) return { bar: bar + added, ratio };
+    const p = targets[bar - from](ratio);
+    return { bar: indexOf.get(p.bar)!, ratio: p.ratio };
+  };
   masters.push(...masterBars.slice(to + 1));
   all.forEach((s, k) => bars[k].push(...s.bars.slice(to + 1)));
   install(work, masters, bars);
@@ -285,20 +312,5 @@ export function setMeter(score: Score, settings: alphaTab.Settings, from: number
   }
   const fresh = copy(work, settings);
   const next = { masters: fresh.masterBars, bars: staves(fresh).map(s => s.bars) };
-  return { apply: () => install(score, next.masters, next.bars), revert: () => install(score, old.masters, old.bars) };
-}
-
-// ---------- sound ----------
-const isSound = (a: Automation) => a.type === model.AutomationType.Instrument || a.type === model.AutomationType.Bank;
-const allBeats = (track: alphaTab.model.Track) => track.staves.flatMap(s => s.bars).flatMap(b => b.voices).flatMap(v => v.beats);
-
-/** Times a track switches to another sound along the way. */
-export const soundChanges = (track: alphaTab.model.Track) => allBeats(track).slice(1).filter(b => b.automations.some(a => a.type === model.AutomationType.Instrument)).length;
-
-/** One sound for the whole track, in place of any it switched to along the way. */
-export function setSound(track: alphaTab.model.Track, program: number): Edit {
-  return combine(
-    setProps(track.playbackInfo, { program, bank: 0 }),
-    ...allBeats(track).filter(b => b.automations.some(isSound)).map(b => setProps(b, { automations: b.automations.filter(a => !isSound(a)) })),
-  );
+  return { move, apply: () => install(score, next.masters, next.bars), revert: () => install(score, old.masters, old.bars) };
 }

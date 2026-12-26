@@ -5,7 +5,7 @@ import { $, el, press } from './dom';
 export type NeckView = 'neck' | 'keyboard';
 export type NeckLabels = 'names' | 'degrees';
 const FRETS = 24, LOW_KEY = 24, HIGH_KEY = 96;
-const COLORS = { root: '#e08a4a', played: '#c3c6cb', scale: '#4a4e55', live: '#5fd08a', playing: '#62b0f5', ink: '#17181a', text: '#d9dbde', line: '#4a4d53', muted: '#7f838a' };
+const COLORS = { root: '#ffb84d', played: '#c3c6cb', scale: '#4a4e55', live: '#5fd08a', playing: '#62b0f5', ink: '#17181a', text: '#d9dbde', line: '#4a4d53', muted: '#7f838a' };
 const isBlack = (pitch: number) => [1, 3, 6, 8, 10].includes(pitch % 12);
 
 /** Scales that fit the selected music, drawn on the neck or the keyboard with the incoming notes on top. */

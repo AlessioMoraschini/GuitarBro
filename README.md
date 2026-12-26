@@ -1,9 +1,9 @@
-# GuitarBro
+# Narcissolo
 
 A light, open tablature editor that **writes the tab while you play**, from a MIDI instrument or straight from your guitar.
 It runs in the browser, uses one runtime dependency ([alphaTab](https://alphatab.net)), and nothing you open or record leaves your computer.
 
-**[Open GuitarBro](https://alessiomoraschini.github.io/GuitarBro/)** in Chrome or Edge. Press **Install app** to keep it as a desktop app that also works offline.
+**[Open Narcissolo](https://alessiomoraschini.github.io/GuitarBro/)** in Chrome or Edge. Press **Install app** to keep it as a desktop app that also works offline.
 
 User guide: [English](https://alessiomoraschini.github.io/GuitarBro/guide.html), [Italiano](https://alessiomoraschini.github.io/GuitarBro/guida.html)
 
@@ -57,7 +57,7 @@ If notes land late, raise the latency compensation. Use headphones when recordin
 ## Known limits
 
 - Effects are shown, not applied to the sound yet
-- Amp and pedal settings are lost when saving, so GuitarBro suggests a new file name: keep the original
+- Amp and pedal settings are lost when saving, so Narcissolo suggests a new file name: keep the original
 - Effects can be read only from `.gp` files, not `.gp5` or `.gpx`
 - While recording, notes appear in a live strip and reach the score when you stop
 - Recording replaces the bars you played in and leaves silent bars untouched

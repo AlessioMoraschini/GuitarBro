@@ -1,6 +1,6 @@
 /** A small song for the tests: a lead track with empty bars, rhythm and bass. */
 export const RIFF = `\\title "Bro, Press Record"
-\\subtitle "GuitarBro demo"
+\\subtitle "Narcissolo demo"
 \\tempo 96
 .
 \\track "Lead (record here)"

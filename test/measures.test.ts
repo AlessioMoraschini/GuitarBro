@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { SOUND_GROUPS } from '../src/core/sounds';
 import { readPreset } from '../src/input/soundfont';
 import { History } from '../src/score/editing';
-import { planMeter, setMeter, setSound, setTempo, soundChanges, tempoAt } from '../src/score/measures';
+import { planMeter, setMeter, setTempo, tempoAt } from '../src/score/measures';
 import { RIFF as SONG } from './riff';
 
 const settings = new alphaTab.Settings();
@@ -101,13 +101,6 @@ describe('time signature', () => {
 });
 
 describe('sound', () => {
-  it('replaces the sound and its changes, and survives saving', () => {
-    const s = tab('0.6.4 {instrument 30} 0.6.4 0.6.2 | 0.6.1'.replace(' {instrument 30}', '{instrument 30}')), t = s.tracks[0], old = t.playbackInfo.program;
-    const h = apply(s, setSound(t, 48));
-    expect(t.playbackInfo.program).toBe(48); expect(soundChanges(t)).toBe(0);
-    expect(reload(s).tracks[0].playbackInfo.program).toBe(48);
-    h.undo(); s.finish(settings); expect(t.playbackInfo.program).toBe(old);
-  });
   it('lists 128 sounds that all exist in the sound bank', () => {
     const names = SOUND_GROUPS.flatMap(g => g[1]);
     expect(new Set(names).size).toBe(128);

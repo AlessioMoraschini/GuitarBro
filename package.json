@@ -1,6 +1,6 @@
 {
-  "name": "guitarbro",
-  "version": "0.1.0",
+  "name": "narcissolo",
+  "version": "0.2.0",
   "description": "Light, open tablature editor that writes the tab while you play (MIDI or audio)",
   "license": "MPL-2.0",
   "type": "module",

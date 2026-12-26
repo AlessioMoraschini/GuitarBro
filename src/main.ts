@@ -1,6 +1,5 @@
 import * as alphaTab from '@coderline/alphatab';
 import { DYNAMICS } from './core/dynamics';
-import { SOUND_GROUPS } from './core/sounds';
 import { CountIn, learnStartDelay } from './countIn';
 import type { Polyphony } from './core/audioAnalysis';
 import type { WrittenValue } from './core/quantize';
@@ -10,13 +9,15 @@ import { prefs, setPref } from './preferences';
 import { Recorder } from './recorder';
 import * as edit from './score/editing';
 import * as measures from './score/measures';
-import { readGearFx, type GearFx } from './score/gearFx';
+import { readRack, writeRack } from './score/gpif';
+import { addTrackRack, levelOf, moveRack, playAutomations, rackOf, setLane, soundAt, takeOver, type Rack } from './score/rack';
 import { INSTRUMENTS, instrumentStrings, newScoreTex } from './score/templates';
 import { $, el, icon, press, toast } from './ui/dom';
-import { renderGear } from './ui/gearPanel';
+import { AutomationPanel } from './ui/automationPanel';
 import { drawLive } from './ui/liveStrip';
 import { Navigator } from './ui/navigator';
 import { NeckPanel } from './ui/neckPanel';
+import { SoundPanel } from './ui/soundPanel';
 import './ui/style.css';
 
 const { StaveProfile } = alphaTab;
@@ -34,8 +35,8 @@ const api = new alphaTab.AlphaTabApi($('score'), {
 
 // ---------- state ----------
 const history = new edit.History();
-let gear: GearFx | null = null;
-let fromFile = false;
+/** Instruments, effects and automations: see rack.ts. */
+let rack: Rack = { source: null, version: '7', tracks: [], master: { effects: [], volume: [], pan: [], off: [] } };
 let fileName = '';
 let trackIndex = 0;
 let cursor: { beat: alphaTab.model.Beat; string: number } | null = null;
@@ -73,16 +74,39 @@ const navigator_ = new Navigator({
   rename: (t, name) => whenDrawn(() => { run(edit.renameTrack(t, name), 0); showSound(); }),
   mute: (t, on) => api.changeTrackMute([t], on),
   solo: (t, on) => api.changeTrackSolo([t], on),
-  volume: (t, v) => { const base = t.playbackInfo.volume || 1; api.changeTrackVolume([t], v / base); },
+  volume: (t, v, done) => {
+    api.changeTrackVolume([t], v / 16 / (loadedVolume[t.index] || 1));
+    const r = rack.tracks[t.index], from = r?.volume[0].value;
+    if (!done || !r || recorder || preparing) return;
+    // on an automated track the whole curve moves
+    runRack(setLane(r, 'volume', r.volume.map((p, i) => ({ ...p, value: i && from ? Math.min(1, p.value * (v / 16 / from)) : v / 16 }))));
+  },
 });
 
-function openScore(score: alphaTab.model.Score, name: string, fx: GearFx | null, isFile: boolean) {
+const soundPanel = new SoundPanel({ run: e => runRack(e), rename: () => navigator_.rename(trackIndex), busy: () => !!recorder || preparing });
+const automation = new AutomationPanel({
+  run: (e, bar) => whenDrawn(() => { if (bar === undefined) return runRack(e); run(e, bar); laterWhilePlaying(); }),
+  meter: (from, to) => { const s = staff(); if (!s) return; selectBeats(s.bars[from].voices[0].beats[0], s.bars[to].voices[0].beats.at(-1)!); setTimeout(() => $('meter').click()); },
+  busy: () => !!recorder || preparing,
+});
+/** Volume of each track in the MIDI the player holds. */
+let loadedVolume: number[] = [];
+api.midiLoad.on(file => {
+  const passes = (api.tickCache?.masterBars ?? []).map(m => ({ bar: m.masterBar.index, start: m.start, ticks: m.end - m.start }));
+  if (!api.score || rack.tracks.length < api.score.tracks.length) return;
+  playAutomations(file, api.score, rack, passes);
+  loadedVolume = rack.tracks.map(levelOf);
+});
+
+function openScore(score: alphaTab.model.Score, name: string, found: Rack) {
   cancelCount();
   api.stop();
   history.clear();
   range = null;
   neck.lock(false);
-  gear = fx; fromFile = isFile; fileName = name;
+  rack = found; fileName = name;
+  takeOver(score, rack);
+  automation.load(score, rack);
   trackIndex = 0;
   waiting.length = 0;
   draw(() => api.renderScore(score, [0]));
@@ -144,6 +168,7 @@ function afterPaint(action: () => void) {
 function refresh(from?: number) {
   const score = api.score!;
   edit.uniqueIds(score);
+  takeOver(score, rack);
   score.finish(api.settings);
   trackIndex = Math.min(trackIndex, score.tracks.length - 1);
   const sameTracks = $('tracks').children.length === score.tracks.length;
@@ -155,6 +180,20 @@ function refresh(from?: number) {
   updateScales();
   updateButtons();
   showMeasure();
+  showSound();
+  remakeMidi();
+}
+/** Sound edits leave the page as it is. */
+function runRack(e: edit.Edit) {
+  history.run(e);
+  takeOver(api.score!, rack);
+  navigator_.draw();
+  showSound();
+  updateButtons();
+  remakeMidi();
+  laterWhilePlaying();
+}
+function remakeMidi() {
   midiStale = true;
   clearTimeout(midiTimer);
   midiTimer = window.setTimeout(syncMidi, 300);
@@ -164,6 +203,7 @@ function syncMidi() {
   midiStale = false;
   const at = api.tickPosition, last = api.score!.masterBars.at(-1)!;
   api.loadMidiForScore();
+  api.changeTrackVolume(api.score!.tracks, 1); // the faders are part of the MIDI now
   api.tickPosition = at < last.start + last.calculateDuration() ? at : 0;
 }
 
@@ -190,6 +230,7 @@ function setCursor(beat: alphaTab.model.Beat, string: number) {
   if (!edit.isFullBarRest(beat)) value = { duration: beat.duration, dots: Math.min(1, beat.dots) };
   navigator_.update(trackIndex, beat.voice.bar.index);
   showMeasure();
+  showSound();
   placeCaret();
   updateButtons();
 }
@@ -314,14 +355,16 @@ const durationButtons = [1, 2, 4, 8, 16, 32, 64].map(d => {
 $('noteTools').append(...toolButtons);
 $('durations').append(...durationButtons);
 
+let wasBusy = false;
 function updateButtons() {
   const busy = !!recorder || preparing, note = currentNote();
   $<HTMLButtonElement>('undo').disabled = busy || !history.canUndo;
   $<HTMLButtonElement>('redo').disabled = busy || !history.canRedo;
-  for (const id of ['tempo', 'meter', 'sound', 'new', 'open', 'addBars', 'speed', 'customSpeed', 'source', 'dot', 'beatDynamics', 'addTrack']) { const control = document.getElementById(id) as HTMLButtonElement | null; if (control) control.disabled = busy; }
+  for (const id of ['tempo', 'meter', 'new', 'open', 'addBars', 'speed', 'customSpeed', 'source', 'dot', 'beatDynamics', 'addTrack']) { const control = document.getElementById(id) as HTMLButtonElement | null; if (control) control.disabled = busy; }
   durationButtons.forEach((b, i) => { press(b, 2 ** i === value.duration); b.disabled = busy; });
   toolButtons.forEach((b, i) => { press(b, !!note && TOOLS[i][3](note)); b.disabled = busy; });
   press($('dot'), value.dots > 0);
+  if (busy !== wasBusy) { wasBusy = busy; showSound(); }
   if (cursor) $<HTMLSelectElement>('beatDynamics').value = String(cursor.beat.dynamics);
   void updateListener();
 }
@@ -497,6 +540,7 @@ api.playerPositionChanged.on(e => {
   if (!m) return;
   $('position').textContent = `${m.masterBar.index + 1} / ${api.score!.masterBars.length}`;
   navigator_.playhead(m.masterBar.index);
+  automation.playhead(m.masterBar.index);
   if (isPlaying()) { showBar(m.masterBar.index); showMeasure(m.masterBar.index, m.masterBar.start + e.currentTick - m.start); }
 });
 api.playerStateChanged.on(e => {
@@ -506,12 +550,16 @@ api.playerStateChanged.on(e => {
 });
 
 // ---------- files ----------
+const FORMATS: Record<string, string> = { gp3: 'Guitar Pro 3', gp4: 'Guitar Pro 4', gp5: 'Guitar Pro 5', gpx: 'Guitar Pro 6' };
+async function rackFor(bytes: Uint8Array, score: alphaTab.model.Score, name: string) {
+  const plain = rackOf(score, FORMATS[name.split('.').pop()!.toLowerCase()] ?? null);
+  return (await readRack(bytes, plain).catch(e => { console.warn('The studio sounds could not be read', e); return null; })) ?? plain;
+}
 async function openFile(file: File) {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, api.settings);
-    const fx = await readGearFx(bytes).catch(() => null);
-    openScore(score, file.name.replace(/\.[^.]+$/, ''), fx, true);
+    openScore(score, file.name.replace(/\.[^.]+$/, ''), await rackFor(bytes, score, file.name));
     const full = edit.overfullBars(score);
     if (full) toast(`${count(full, 'bar')} ${full === 1 ? 'holds' : 'hold'} more notes than the time signature allows: the playhead will jump there.`);
   } catch {
@@ -527,13 +575,13 @@ type SavePicker = (o: object) => Promise<{ name: string; createWritable(): Promi
 $('save').onclick = async () => {
   const { score } = api;
   if (!score) return;
-  const name = `${fileName || 'Untitled'}${fileName.includes('(GuitarBro)') ? '' : ' (GuitarBro)'}.gp`;
+  const name = `${fileName || 'Untitled'}${/\((Narcissolo|GuitarBro)\)/.test(fileName) ? '' : ' (Narcissolo)'}.gp`;
   const pick = (window as { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
   try {
     // the window must open before any slow work, or the browser refuses it; it remembers the last folder
-    const file = pick && await pick({ id: 'guitarbro', suggestedName: name, types: [{ description: 'Guitar Pro file', accept: { 'application/octet-stream': ['.gp'] } }] });
+    const file = pick && await pick({ id: 'narcissolo', suggestedName: name, types: [{ description: 'Guitar Pro file', accept: { 'application/octet-stream': ['.gp'] } }] });
     edit.uniqueIds(score);
-    const data = new alphaTab.exporter.Gp7Exporter().export(score, api.settings) as BlobPart;
+    const data = await writeRack(new alphaTab.exporter.Gp7Exporter().export(score, api.settings), score, rack);
     if (file) {
       const out = await file.createWritable();
       await out.write(data);
@@ -544,7 +592,7 @@ $('save').onclick = async () => {
       el('a', { href: url, download: name }).click();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
     }
-    toast(`Saved${file ? ` as ${file.name}` : ' in your downloads'}.${gear ? ' Amp and pedal settings are not written: keep the original file.' : ''}`);
+    toast(`Saved${file ? ` as ${file.name}` : ' in your downloads'}.`);
   } catch (e) {
     if ((e as Error).name !== 'AbortError') toast(`Not saved: ${(e as Error).message}`);
   }
@@ -562,7 +610,7 @@ newDialog.onclose = () => {
   const [numerator, denominator] = v('newTime').split('/').map(Number);
   const title = v('newTitle') || 'Untitled';
   const tex = newScoreTex({ title, tempo: within('newTempo', 30, 300), numerator, denominator, bars: within('newBars', 1, 300), instrument: v('newInstrument') });
-  openScore(alphaTab.importer.ScoreLoader.loadAlphaTex(tex, api.settings), title, null, false);
+  openTex(tex, title);
 };
 const trackDialog = $<HTMLDialogElement>('trackDialog');
 $('addTrack').onclick = () => { trackDialog.returnValue = ''; $<HTMLInputElement>('trackName').value = ''; trackDialog.showModal(); };
@@ -573,7 +621,7 @@ trackDialog.onclose = () => whenDrawn(() => {
   const blank = newScoreTex({ title: '', tempo: 120, numerator: 4, denominator: 4, bars: score.masterBars.length, instrument });
   const source = alphaTab.importer.ScoreLoader.loadAlphaTex(blank, api.settings);
   trackIndex = score.tracks.length;
-  run(edit.appendTrack(score, source, $<HTMLInputElement>('trackName').value.trim() || INSTRUMENTS[instrument].label));
+  run(edit.combine(edit.appendTrack(score, source, $<HTMLInputElement>('trackName').value.trim() || INSTRUMENTS[instrument].label), addTrackRack(rack, source.tracks[0])));
   selectTrack(trackIndex, cursor?.beat.voice.bar.index ?? 0);
 });
 $('addBars').onclick = () => whenDrawn(() => { if (api.score) run(edit.appendBars(api.score, 4)); });
@@ -658,40 +706,36 @@ $('meter').onclick = ask('meterDialog', part => {
   describeMeter();
 }, (part, score) => {
   const [from, to] = barsOf(part, score), mode = meterModes.find(m => m.checked)!.value as measures.MeterMode;
-  let change: edit.Edit;
+  let change: ReturnType<typeof measures.setMeter>;
   try { change = measures.setMeter(score, api.settings, from, to, chosenMeter(), mode); }
   catch (e) { return toast(`These bar lines cannot move: ${(e as Error).message}. Choose Keep the bars.`); }
   api.pause();
   clearSelection();
-  run(change, 0);
+  run(edit.combine(change, moveRack(rack, change.move)), 0);
   selectTrack(trackIndex, from);
 });
 
-const soundSelect = el('select', { id: 'sound' });
-soundSelect.setAttribute('aria-label', 'Sound of the track');
-SOUND_GROUPS.forEach(([name, sounds], g) => {
-  const group = el('optgroup', { label: name });
-  group.append(...sounds.map((s, i) => new Option(s, String(g * 8 + i))));
-  soundSelect.append(group);
-});
-/** The side panel: the sound of the track, then its stored effects. */
+/** The side panel and the automation lane follow the cursor. */
 function showSound() {
-  const t = track();
-  if (!t) return;
-  soundSelect.value = String(t.playbackInfo.program);
-  renderGear(t.name, gear, trackIndex, fromFile, t.staves.some(s => s.isPercussion) ? null : soundSelect, () => { if (!recorder && !preparing) navigator_.rename(trackIndex); });
+  const t = track(), bar = cursor?.beat.voice.bar.index ?? 0;
+  if (!t || !rack.tracks[trackIndex]) return;
+  soundPanel.show({ rack, index: trackIndex, name: t.name, drums: t.staves.some(s => s.isPercussion), bar });
+  automation.update(trackIndex, bar);
 }
-soundSelect.onchange = () => {
-  const program = Number(soundSelect.value);
-  whenDrawn(() => {
-    const t = track();
-    if (!t) return;
-    const changes = measures.soundChanges(t);
-    run(measures.setSound(t, program));
-    if (changes) toast(`This sound now covers the whole track: ${count(changes, 'sound change')} along the way removed. Ctrl+Z brings ${changes === 1 ? 'it' : 'them'} back.`);
-    else laterWhilePlaying();
-  });
-};
+function showAutomation(open: boolean) {
+  setPref('automationOpen', open);
+  $('automation').hidden = !open;
+  press($('automationToggle'), open);
+  automation.draw();
+}
+$('automationToggle').onclick = () => showAutomation(!prefs.automationOpen);
+function showTab(tab: 'sound' | 'record') {
+  setPref('sideTab', tab);
+  for (const t of ['sound', 'record'] as const) { $(`${t}Tab`).setAttribute('aria-selected', String(t === tab)); $(t === 'sound' ? 'gear' : 'recording').hidden = t !== tab; }
+}
+$('soundTab').onclick = () => showTab('sound');
+$('recordTab').onclick = () => showTab('record');
+showTab(prefs.sideTab);
 
 // ---------- options ----------
 const dynamicsSelect = $<HTMLSelectElement>('dynamics');
@@ -783,7 +827,8 @@ allow('enableAudio', enableAudio);
 const isAudioSource = () => prefs.source.startsWith('audio:');
 const monitorKey = () => (isAudioSource() ? 'monitorAudio' : 'monitorMidi');
 const monitorVolume = () => (prefs[monitorKey()] ? prefs.monitorVolume / 100 : 0);
-const monitorOptions = (program = track()?.playbackInfo.program ?? 29) => ({ program, output: prefs.output, volume: monitorVolume(), response: prefs.response });
+const programHere = () => { const r = rack.tracks[trackIndex]; return r ? soundAt(r, cursor?.beat.voice.bar.index ?? 0).program : 29; };
+const monitorOptions = (program = programHere()) => ({ program, output: prefs.output, volume: monitorVolume(), response: prefs.response });
 /** Takes effect at once, on whatever is listening. */
 function applyMonitor() {
   recorder?.setMonitorVolume(monitorVolume());
@@ -954,6 +999,7 @@ addEventListener('keydown', e => {
   if (e.key.toLowerCase() === 'l' && !e.ctrlKey) return toggleLoop();
   if (e.key.toLowerCase() === 'h' && !e.ctrlKey) return monitorBox.click();
   if (e.key.toLowerCase() === 'n' && !e.ctrlKey) return showNeck(!prefs.neckOpen);
+  if (e.key.toLowerCase() === 'a' && !e.ctrlKey) return showAutomation(!prefs.automationOpen);
   if (e.key.toLowerCase() === 'r' && !e.ctrlKey) return $('record').click();
   if (recorder || preparing) return;
   if (e.ctrlKey || e.metaKey) {
@@ -991,11 +1037,12 @@ if (import.meta.env.PROD) navigator.serviceWorker?.register('./sw.js').catch(e =
 api.error.on(e => { console.error(e); toast(`Something went wrong: ${e.message}`); });
 api.playerReady.on(() => { applyClicks(); applySpeed(); api.masterVolume = prefs.volume / 100; if (prefs.output) applyOutput(prefs.output).catch(() => {}); });
 applyClicks();
-const openTex = (tex: string, name: string) => openScore(alphaTab.importer.ScoreLoader.loadAlphaTex(tex, api.settings), name, null, false);
+const openTex = (tex: string, name: string) => { const score = alphaTab.importer.ScoreLoader.loadAlphaTex(tex, api.settings); openScore(score, name, rackOf(score)); };
+showAutomation(prefs.automationOpen);
 void fetch('./demo.gp').then(async r => {
   if (!r.ok) throw new Error('The demo could not be loaded.');
-  const demo = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(await r.arrayBuffer()), api.settings);
-  if (!api.score) openScore(demo, demo.title, null, false);
+  const bytes = new Uint8Array(await r.arrayBuffer()), demo = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, api.settings), found = await rackFor(bytes, demo, 'demo.gp');
+  if (!api.score) openScore(demo, demo.title, { ...found, source: null });
 }).catch(e => {
   console.warn(e);
   if (!api.score) openTex(newScoreTex({ title: 'Untitled', tempo: 120, numerator: 4, denominator: 4, bars: 16, instrument: 'guitar' }), 'Untitled');
@@ -1004,4 +1051,4 @@ void fillSources();
 showNeck(prefs.neckOpen);
 // reconnect silently when permission was already granted
 navigator.permissions?.query({ name: 'midi' as PermissionName }).then(p => { if (p.state === 'granted') void enableMidi(); }).catch(() => {});
-Object.assign(window, { guitarBro: { api, history, neck, openTex, idle: () => !drawing && !waiting.length, sounding: () => (recorder ?? listener)?.sounding() ?? null } }); // handy in the console and for end-to-end tests
+Object.assign(window, { narcissolo: { api, history, neck, openTex, openFile, rack: () => rack, idle: () => !drawing && !waiting.length, sounding: () => (recorder ?? listener)?.sounding() ?? null } }); // handy in the console and for end-to-end tests

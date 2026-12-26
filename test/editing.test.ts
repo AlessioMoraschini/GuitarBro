@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { assignFrets } from '../src/core/fretting';
 import { gridTicks, quantize } from '../src/core/quantize';
 import type { TickNote } from '../src/core/types';
-import { describeEffect } from '../src/score/gearFx';
+import { describeEffect } from '../src/score/rack';
 import { appendBars, appendTrack, overfullBars, renameTrack, uniqueIds, barSpan, History, openStrings, resizeBeat, setFret, writeTake } from '../src/score/editing';
 import { INSTRUMENTS, newScoreTex } from '../src/score/templates';
 import { RIFF } from './riff';
