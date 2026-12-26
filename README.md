@@ -21,7 +21,10 @@ User guide: [English](https://alessiomoraschini.github.io/GuitarBro/guide.html),
 - Basic editing: frets, lengths, dots, dynamics, hammer-on, bend, vibrato, palm mute, let ring, dead notes. Bars always stay complete
 - Lets you hear yourself in real time: MIDI plays with the sound of the track, audio input is passed through (off by default)
 - Track and bar navigator with mute, solo and volume
-- Shows the amp and pedal chain stored in Guitar Pro 7 and 8 files
+- Guitar Pro 7 and 8 sounds, opened, edited and saved back
+  - pedals and amps: turn the knobs, switch on and off, reorder, add, remove
+  - the studio instruments of Guitar Pro 7, or the MIDI ones for files from Guitar Pro 3 to 6
+  - automation of tempo, time signature, sound, volume and pan, for tracks and master, drawn under the bars
 
 ## Improvise
 
@@ -40,7 +43,7 @@ Experimental: chords from audio, bend and vibrato detection.
 ## Record your first take
 
 Open **Settings**, allow MIDI or audio input, choose the source and press **Test input** to check the signal. Then select a track and a bar, then press the red button.
-If notes land late, raise the latency compensation. Use headphones when recording through a microphone.
+If notes land late, press **Measure it** in Settings and play on the clicks. Use headphones when recording through a microphone.
 
 | Key | Action |
 | --- | --- |
@@ -51,18 +54,20 @@ If notes land late, raise the latency compensation. Use headphones when recordin
 | Space, R, M, L | Play, record, metronome, loop |
 | Drag, Shift+click, Esc | Select a part, clear the selection |
 | K | Lock the scale |
+| A | Automation |
 | N, H | Scales panel, hear yourself |
 | Ctrl+Z, Ctrl+Y, Ctrl+S | Undo, redo, save |
 
 ## Known limits
 
-- Effects are shown, not applied to the sound yet
-- Amp and pedal settings are lost when saving, so Narcissolo suggests a new file name: keep the original
-- Effects can be read only from `.gp` files, not `.gp5` or `.gpx`
+- Effects are edited and saved for Guitar Pro, not heard here yet. The same goes for master pan and gradual tempo changes
+- Pedal knobs have no names: the file does not store them. Effects can be added only when their number of controls is known
+- Instruments that exist only in Guitar Pro 8 are kept when a file has them, but are not in the list
+- Effects can be read only from `.gp` files, not `.gpx`. Files are always saved as `.gp`
 - While recording, notes appear in a live strip and reach the score when you stop
 - Recording replaces the bars you played in and leaves silent bars untouched
 - No triplets when recording; drum tracks are view only
-- Octave doublings inside chords may be missed from audio
+- From audio, octave doublings inside chords may be missed, and notes played over strings left ringing are less reliable
 
 ## Development
 

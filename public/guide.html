@@ -9,7 +9,7 @@
 <nav aria-label="Contents">
   <a class="top" href="./">Open Narcissolo</a>
   <a class="lang" href="./guida.html" lang="it">Italiano</a>
-  <a href="#start">First steps</a><a href="#screen">The screen</a><a href="#files">Files</a><a href="#play">Playback</a><a href="#select">Selecting a part</a><a href="#edit">Editing</a><a href="#measures">Tempo and time signature</a><a href="#record">Recording</a><a href="#hear">Hearing yourself</a><a href="#scales">Scales and improvising</a><a href="#effects">Sound and effects</a><a href="#settings">Settings</a><a href="#keys">Keyboard shortcuts</a><a href="#trouble">When something is wrong</a><a href="#limits">Current limits</a>
+  <a href="#start">First steps</a><a href="#screen">The screen</a><a href="#files">Files</a><a href="#play">Playback</a><a href="#select">Selecting a part</a><a href="#edit">Editing</a><a href="#measures">Tempo and time signature</a><a href="#record">Recording</a><a href="#hear">Hearing yourself</a><a href="#scales">Scales and improvising</a><a href="#effects">Sound and effects</a><a href="#automation">Automation</a><a href="#settings">Settings</a><a href="#keys">Keyboard shortcuts</a><a href="#trouble">When something is wrong</a><a href="#limits">Current limits</a>
 </nav>
 <main>
 <h1>Narcissolo user guide</h1>
@@ -31,7 +31,7 @@
 <li><b>Top bar:</b> files, undo, playback, speed, metronome, loop, count-in, scales, this guide and settings.</li>
 <li><b>Second bar:</b> tools for editing notes, and how the page looks: score and tab or tab only, dark or light.</li>
 <li><b>Centre:</b> the score of the selected track.</li>
-<li><b>Right:</b> recording options and the effects of the track.</li>
+<li><b>Right:</b> two tabs, the sound and effects of the track, and the recording options.</li>
 <li><b>Bottom:</b> all tracks and bars. A coloured cell contains notes, a grey one is empty. Section names are marked by an orange line.</li>
 </ul>
 <p>In the bottom panel click a track name to show it, or a cell to jump to that bar. <b>M</b> mutes a track, <b>S</b> plays it alone, the slider sets its volume. <b>+ Track</b> adds a track with the instrument and name you choose. To rename a track, double-click its name or use the pencil in the right panel.</p>
@@ -42,7 +42,7 @@
 <li><b>Open</b> reads Guitar Pro 3 to 8 files and MusicXML. You can also drop a file on the window.</li>
 <li><b>Save</b> asks where to put a <b>.gp</b> file that Guitar Pro 7 and 8 can open, and remembers the last folder. The suggested name ends with "(Narcissolo)", so the original stays safe. Browsers without that window save in the downloads folder.</li>
 </ul>
-<p>Keep your original file: amp and pedal settings are not written to the copy. Nothing is saved automatically, so save before closing.</p>
+<p>Amps, pedals and automations are saved too. Keep your original file anyway: the page layout of Guitar Pro is not kept. Nothing is saved automatically, so save before closing.</p>
 
 <h2 id="play">Playback</h2>
 <ul>
@@ -92,7 +92,7 @@
 <img src="./guide/record.png" alt="Recording, with the live strip under the score" width="1500" height="950">
 <ol>
 <li>Select a track with strings and the bar to start from.</li>
-<li>Choose the <b>Source</b> on the right. MIDI and audio devices are listed separately.</li>
+<li>Open the <b>Recording</b> tab on the right and choose the <b>Source</b>. MIDI and audio devices are listed separately.</li>
 <li>Set the options below, press the red button or <kbd>R</kbd>, and play.</li>
 <li>Press it again to stop. Recording also stops at the end of the song.</li>
 </ol>
@@ -107,7 +107,7 @@
 </table>
 <p>The app chooses string and fret so that your hand moves as little as possible. MIDI notes outside the range of the track are left out, and a message tells you how many: use <b>Shift MIDI notes</b> in Settings if your keyboard is an octave away.</p>
 <h3>Getting the timing right</h3>
-<p>Record a bar of quarter notes on the click. If they are written late, raise <b>Latency compensation</b> in Settings by 10 or 20 ms and try again. If they are early, lower it.</p>
+<p>In Settings press <b>Measure it</b> next to <b>Latency compensation</b> and play one note on each of the eight clicks: the value is set for you. If notes are still written late, raise it by 10 ms. If they are early, lower it.</p>
 <h3>Getting a clean signal from a guitar</h3>
 <ul>
 <li>Use a clean sound, without distortion, delay or reverb.</li>
@@ -174,8 +174,28 @@
 </ol>
 
 <h2 id="effects">Sound and effects</h2>
-<p><b>Sound</b>, in the right panel, gives the track one of 128 built-in sounds. Playback and Hear yourself use it, and it is saved in the file. If the track changed sound along the way, the new one replaces them all; <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings them back. Drum tracks keep their kit.</p>
-<p>For <b>.gp</b> files saved by Guitar Pro 7 or 8, the right panel shows amps and pedals of each sound, and the master effects. Dials show the stored positions. Effects that are switched off are dimmed. For now they are only shown: playback does not apply them. Older formats do not expose them.</p>
+<img src="./guide/sound.png" alt="The Sound panel with pedals, and the Automation lane under the score" width="1500" height="950">
+<p>The <b>Sound</b> tab on the right belongs to the selected track.</p>
+<ul>
+<li><b>Instruments of</b> chooses the list: MIDI instruments for Guitar Pro 3 to 6, the studio ones for Guitar Pro 7 and 8. It follows the file you open, and it is also the version saved files are meant for. A file for 7 opens in 8 too.</li>
+<li><b>Instrument</b> is what Guitar Pro will use. <b>Heard here as</b> is the closest of the 128 sounds of this app, used by playback and Hear yourself.</li>
+<li><b>Pedals and amp:</b> drag a knob up or down, or select it and use the arrows. Hold <kbd>Shift</kbd> for small steps. Click the name to switch an effect on or off. The arrows change the order, the bin removes it. A sound holds up to six.</li>
+<li><b>Master effects</b> are the ones on the whole song.</li>
+</ul>
+<p>The file stores the knobs in order but not their names, so they have none here. For now effects are edited and saved but not heard in this app: open the file in Guitar Pro to hear them.</p>
+<h3>Changing sound along the song</h3>
+<p>Go to the bar where the new sound starts and press <b>New sound from bar</b>. It is a copy, so change its instrument and pedals freely. With more than one sound, <b>Sound to edit</b> chooses which one you are changing and <b>Use from bar</b> brings one back.</p>
+
+<h2 id="automation">Automation</h2>
+<p>Press <b>Automation</b> or <kbd>A</kbd>. The lane under the score shows what changes along the song, found in the file or written by you: tempo, time signature, and the sound, volume and pan of the track or of the master. The menu tells how many changes each one has.</p>
+<ul>
+<li>Click the lane to add a change. Drag a dot to move it. It lands on the beat: hold <kbd>Alt</kbd> to place it freely.</li>
+<li>Type bar, beat and value for exact numbers. <b>Glide</b> moves gradually to the next change.</li>
+<li>With the lane selected, <kbd>←</kbd> <kbd>→</kbd> choose a change, <kbd>↑</kbd> <kbd>↓</kbd> adjust it, <kbd>Delete</kbd> removes it.</li>
+<li>In the time signature lane, click a stretch to change it.</li>
+<li>The volume slider of an automated track moves its whole curve.</li>
+</ul>
+<p>Playback follows them, repeats included. Two exceptions, saved but not heard here: the pan of the master, and gliding tempo, which changes at once.</p>
 
 <h2 id="settings">Settings</h2>
 <img src="./guide/settings.png" alt="Settings with an input test running" width="1500" height="950">
@@ -201,6 +221,7 @@
 <tr><td><kbd>R</kbd></td><td>Start and stop recording</td></tr>
 <tr><td><kbd>M</kbd> <kbd>L</kbd></td><td>Metronome, loop</td></tr>
 <tr><td><kbd>K</kbd></td><td>Lock or unlock the scale</td></tr>
+<tr><td><kbd>A</kbd></td><td>Automation</td></tr>
 <tr><td><kbd>N</kbd> <kbd>H</kbd></td><td>Scales panel, hear yourself</td></tr>
 <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Previous and next beat</td></tr>
 <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>String above and below</td></tr>
@@ -227,7 +248,8 @@
 
 <h2 id="limits">Current limits</h2>
 <ul>
-<li>Effects are shown but not applied to the sound.</li>
+<li>Effects are edited and saved, but not heard here.</li>
+<li>Notes played over strings left ringing are read less reliably from audio.</li>
 <li>Recording does not write triplets.</li>
 <li>Drum tracks are view only.</li>
 <li>Chords from audio may miss notes doubled at the octave.</li>

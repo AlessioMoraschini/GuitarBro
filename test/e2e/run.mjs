@@ -245,9 +245,12 @@ const scenarios = {
     await js('document.getElementById("testOutput").click()'); await until('/^Delay \\d+ ms/.test(document.getElementById("delay").textContent)', 4000);
     const ms = async () => Number((await text('delay')).match(/\d+/)?.[0]), fast = await ms();
     await js('pick("response", "safest")'); await until('/^Delay \\d+ ms/.test(document.getElementById("delay").textContent)', 4000); assert(await ms() > fast + 30, `response: ${fast} then ${await ms()}`);
+    await js('pick("defaultSource","midi:k1"); performance.clearMarks("downbeat"); document.getElementById("calibrate").click()'); await until('performance.getEntriesByName("downbeat").length', 4000);
+    await js('(() => { const zero = performance.getEntriesByName("downbeat")[0].startTime - 8 * 600; for (let k = 0; k < 8; k++) setTimeout(() => midi(0x90, 60, 90), zero + k * 600 + 80 - performance.now()); })()');
+    await until('/^Set to/.test(document.getElementById("calibrateText").textContent)', 8000); const set = await js('Number(document.getElementById("latency").value)'); assert(set >= 75 && set <= 110, `latency ${set}`);
     await js('document.querySelector("#settings .primary").click()'); await sleep(200);
     assert(await text('testInput') === 'Test input', 'test must stop with the dialog');
-    return `${before.join(' / ')} -> ${heard}`;
+    return `${before.join(' / ')} -> ${heard}, latency measured ${set} for 80`;
   }),
 
   offline: () => browser('installable and offline', {}, '', async ({ js, until, send }) => {
@@ -437,6 +440,12 @@ const scenarios = {
     await js('for (const id of ["neckToggle", "loop"]) document.getElementById(id).click(); pick("scaleFrom", "all"); pick("neckInstrument", "guitar"); document.querySelectorAll(".track")[1].querySelector(".name").click()'); await idle();
     await js('(() => { const s = narcissolo.api.score.tracks[1].staves[0]; narcissolo.api.highlightPlaybackRange(s.bars[0].voices[0].beats[0], s.bars[3].voices[0].beats[0]); narcissolo.api.applyPlaybackRangeFromHighlight(); })(); document.getElementById("play").click()');
     await sleep(3200); await js('midi(0x90, 67, 100)'); await sleep(150); await save('scales');
+    await js('document.getElementById("play").click(); for (const id of ["neckToggle", "loop", "automationToggle", "soundTab"]) document.getElementById(id).click(); document.querySelectorAll(".track")[0].querySelector(".name").click()'); await sleep(300); await idle();
+    const choose = async (id, v) => { await js(`(() => { const e = document.getElementById('${id}'); e.value = '${v}'; e.dispatchEvent(new Event('change')); })()`); await sleep(100); await idle(); };
+    await choose('studio', 'Tele-Guitar'); for (const e of ['E03_OverdriveScreamer', 'A05_StackBritishVintage', 'M12_DelayDigitalDelay']) await choose('addEffect', e);
+    await choose('laneSelect', 'volume'); for (const [b, v] of [[2, 60], [4, 90], [6, 90], [7, 30]]) { await js(`bar(${b})`); await sleep(80); await js('document.getElementById("pointAdd").click()'); await sleep(80); await choose('pointValue', v); }
+    for (const b of [2, 6]) { await js(`bar(${b})`); await sleep(80); await js('document.getElementById("pointAdd").click()'); await sleep(80); await js('document.getElementById("pointGlide").click()'); await sleep(80); }
+    await js('document.getElementById("toast").hidden = true'); await sleep(300); await save('sound');
   }),
 
   help: () => browser('guide pages', {}, '', async ({ js, until, send }) => {

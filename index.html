@@ -150,6 +150,7 @@
     <label>Shift MIDI notes <select id="transpose"><option value="-24">-2 octaves</option><option value="-12">-1 octave</option><option value="0">None</option><option value="12">+1 octave</option></select></label>
     <label>Audio noise gate <span><input id="gate" type="range" min="-60" max="-20" step="1"><output id="gateValue"></output></span></label>
     <label>Latency compensation <span><input id="latency" type="number" min="-100" max="500" step="5"> ms</span></label>
+    <div class="test"><button type="button" id="calibrate">Measure it</button><output id="calibrateText">Play one note on each of eight clicks.</output></div>
     <p>Notes land late: raise it. Early: lower it. Use headphones when recording from a microphone.</p>
   </fieldset>
   <fieldset><legend>Output</legend>

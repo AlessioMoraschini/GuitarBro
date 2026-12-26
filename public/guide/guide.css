@@ -1,7 +1,7 @@
-:root { color-scheme: dark; --text: #d9dbde; --muted: #a3a7ae; --line: #303338; --accent: #e08a4a; font: 16px/1.6 "Segoe UI", system-ui, sans-serif; }
+:root { color-scheme: dark; --text: #d9dbde; --muted: #a3a7ae; --line: #303338; --accent: #ffb84d; font: 16px/1.6 "Segoe UI", system-ui, sans-serif; }
 * { box-sizing: border-box; }
 html { scroll-padding-top: 16px; }
-body { margin: 0; background: #17181a; color: var(--text); display: grid; grid-template-columns: 240px minmax(0, 760px); gap: 48px; justify-content: center; padding: 0 24px; }
+body { margin: 0; background: #14161b; color: var(--text); display: grid; grid-template-columns: 240px minmax(0, 760px); gap: 48px; justify-content: center; padding: 0 24px; }
 nav { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 28px 0; font-size: 14px; }
 nav a { display: block; padding: 4px 0; color: var(--muted); text-decoration: none; }
 nav a:hover { color: var(--text); }

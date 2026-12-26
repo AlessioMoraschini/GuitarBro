@@ -1,5 +1,6 @@
 import * as alphaTab from '@coderline/alphatab';
 import { DYNAMICS } from './core/dynamics';
+import { clickDelay } from './core/latency';
 import { CountIn, learnStartDelay } from './countIn';
 import type { Polyphony } from './core/audioAnalysis';
 import type { WrittenValue } from './core/quantize';
@@ -457,6 +458,7 @@ async function startRecording() {
   const s = staff(), t = track();
   if (preparing || !s || !t) return;
   if (!edit.isWritable(s)) return toast('Pick a stringed track to record on.');
+  showTab('record');
   if (!prefs.source) return toast('Choose a source first. Allow MIDI or audio input in Settings.');
   if (!api.isReadyForPlayback) return toast('Sounds are still loading.');
   preparing = true;
@@ -974,7 +976,45 @@ $('testInput').onclick = async () => {
     show();
   } catch (e) { $('testText').textContent = `Could not open it: ${(e as Error).message}`; }
 };
-$<HTMLDialogElement>('settings').addEventListener('close', stopTest);
+// ---------- latency ----------
+const CLICKS = 8, CLICK_MS = 600;
+let stopCalibration: (() => void) | null = null;
+/** Plays clicks, listens to the answer and sets the compensation to the usual distance between them. */
+async function calibrate() {
+  if (stopCalibration) return stopCalibration();
+  stopTest();
+  const text = $('calibrateText'), button = $('calibrate');
+  if (!prefs.source) { text.textContent = 'Choose a source first.'; return; }
+  let session: InputSession | null = null, clicks: CountIn | null = null, timer = 0;
+  const finish = (message: string) => {
+    clicks?.cancel(); clearTimeout(timer); session?.close();
+    stopCalibration = null; button.textContent = 'Measure it'; text.textContent = message;
+  };
+  stopCalibration = () => finish('Stopped.');
+  button.textContent = 'Stop';
+  text.textContent = 'Get ready';
+  try {
+    const opened = await openSource(prefs.source, { polyphony: 'mono', gateDb: prefs.gate, expression: false, lowestPitch: 28, highestPitch: 88 }, prefs.transpose);
+    if (!stopCalibration) return opened.close();
+    session = opened;
+  } catch (e) { return finish(`Could not open it: ${(e as Error).message}`); }
+  const heardFrom = session;
+  clicks = new CountIn({
+    beats: CLICKS, beatMs: CLICK_MS, output: prefs.output, volume: prefs.volume / 100, onBeat: b => { text.textContent = `Play: ${b + 1} of ${CLICKS}`; },
+    start: () => {
+      const zero = performance.getEntriesByName('downbeat').at(-1)!.startTime - CLICKS * CLICK_MS;
+      timer = window.setTimeout(() => {
+        const delay = clickDelay(heardFrom.notes().map(n => n.onMs - zero), CLICKS, CLICK_MS);
+        if (delay === null) return finish('Not clear enough. Play one short note on each click.');
+        setPref('latency', delay);
+        $<HTMLInputElement>('latency').value = String(delay);
+        finish(`Set to ${delay} ms.`);
+      }, 400);
+    },
+  });
+}
+$('calibrate').onclick = () => void calibrate();
+$<HTMLDialogElement>('settings').addEventListener('close', () => { stopCalibration?.(); stopTest(); });
 async function testOutput() {
   const button = $<HTMLButtonElement>('testOutput'), text = $('delay');
   button.disabled = true;

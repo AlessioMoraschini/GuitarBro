@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { TakeAnalyzer, type AnalysisOptions } from '../src/core/audioAnalysis';
 import { classifyCurve } from '../src/core/expression';
+import { clickDelay } from '../src/core/latency';
+import { HARD, perform, score } from './hard';
 import { pluck, RATE } from './synth';
 
 const options: AnalysisOptions = { polyphony: 'auto', gateDb: -45, expression: false, lowestPitch: 37, highestPitch: 88 };
@@ -63,5 +65,25 @@ describe('expression (experimental)', () => {
   it('hammer-on becomes a legato note', () => {
     const notes = analyze(pluck([{ at: 0.1, length: 1, pitches: [57], bend: t => (t > 0.4 ? 2 : 0) }]));
     expect(notes.map(n => [n.pitch, !!n.legato])).toEqual([[57, false], [59, true]]);
+  });
+});
+
+describe('a real room: low strings, palm mutes, distortion, hum', () => {
+  // strings left ringing under new notes are still the weak spot: the bar there only guards against getting worse
+  const least: Record<string, number> = { 'overdriven, strings left ringing': 0.45, 'clean, strings left ringing': 0.7, 'soft after loud': 0.85 };
+  it.each(Object.keys(HARD))('%s', name => {
+    const { picks, room } = HARD[name], heard = analyze(perform(picks, room), { lowestPitch: 33, gateDb: -50 }), s = score(heard, picks);
+    expect(s.f1, `missed ${s.missed}, invented ${s.invented}`).toBeGreaterThanOrEqual(least[name] ?? 0.95);
+    expect(s.offMs).toBeLessThan(15);
+  }, 20000);
+});
+
+describe('latency', () => {
+  const played = (offsets: (number | null)[]) => offsets.flatMap((o, k) => (o === null ? [] : [k * 600 + o]));
+  it('takes the usual distance from the click', () => expect(clickDelay(played([0, 300, 82, 78, 85, 80, 81, 160]), 8, 600)).toBe(82));
+  it('accepts a missed click and early hands', () => expect(clickDelay(played([null, null, -20, -25, null, -18, -22, -20]), 8, 600)).toBe(-20));
+  it('refuses silence and random playing', () => {
+    expect(clickDelay([], 8, 600)).toBeNull();
+    expect(clickDelay(played([0, 0, -110, 180, 20, 300, -60, 250]), 8, 600)).toBeNull();
   });
 });

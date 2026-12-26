@@ -4,7 +4,9 @@ import type { CurvePoint, NoteEvent } from './types';
 export const HOP = 256;
 export type Polyphony = 'auto' | 'mono' | 'chords';
 export interface AnalysisOptions { polyphony: Polyphony; gateDb: number; expression: boolean; lowestPitch: number; highestPitch: number; rolling?: boolean }
-interface Frame { rms: number; attack: number; pitch: number; clarity: number }
+interface Frame { rms: number; attack: number; /** Pick noise: what a ringing string has lost by then. */ edge: number; pitch: number; clarity: number }
+
+interface Heard { pitches: number[]; single: boolean; ringing: boolean }
 
 const toMidi = (hz: number) => 69 + 12 * Math.log2(hz / 440);
 const toHz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
@@ -73,24 +75,42 @@ function fftMagnitudes(input: Float32Array, size: number): Float32Array {
   return mag;
 }
 
+const SIZE = 16384;
+const OVERTONES = [12, 19, 24, 28, 31];
+/** The strongest partial close to a frequency. */
+function near(mag: Float32Array, bin: number, hz: number) {
+  const reach = Math.max(1, Math.round((hz * 0.018) / bin)), mid = Math.round(hz / bin);
+  let best = Math.min(mid, mag.length - 1);
+  for (let i = Math.max(1, mid - reach); i <= Math.min(mag.length - 1, mid + reach); i++) if (mag[i] > mag[best]) best = i;
+  return best;
+}
+
+/**
+ * Whether a sound is one string at this pitch. A chord also repeats with a common period, but then
+ * many harmonics of that period are missing; low strings are often weak only in the first one.
+ */
+export function isSingleString(mag: Float32Array, rate: number, pitch: number): boolean {
+  const bin = rate / SIZE, hz = toHz(pitch), heights = Array.from({ length: 8 }, (_, h) => ((h + 1) * hz < rate / 2 ? mag[near(mag, bin, (h + 1) * hz)] : 0));
+  const top = Math.max(...heights), present = heights.map((v, h) => {
+    // a partial stands out from what lies halfway to its neighbours
+    const c = (h + 1) * hz, around = Math.max(mag[Math.round((c - hz / 2) / bin)] ?? 0, mag[Math.round((c + hz / 2) / bin)] ?? 0);
+    return v > top * (h ? 0.02 : 0.008) && v > around * 2;
+  });
+  return present[0] && present.filter(Boolean).length >= 6;
+}
+
 /**
  * Experimental chord detector: repeatedly takes the pitch whose harmonics explain most of the
  * spectrum, then removes them. Octave doublings are partly hidden and may be missed.
  */
 export function detectChord(pcm: Float32Array, rate: number, lowest: number, highest: number, maxNotes = 6): number[] {
-  const size = 16384;
+  const size = SIZE;
   const mag = fftMagnitudes(pcm, size);
   const bin = rate / size;
   const peak = mag.reduce((m, v) => Math.max(m, v), 0);
   if (!peak) return [];
   const HARMONICS = 8;
-  const at = (hz: number) => {
-    const reach = Math.max(1, Math.round((hz * 0.018) / bin));
-    const mid = Math.round(hz / bin);
-    let best = mid;
-    for (let i = Math.max(1, mid - reach); i <= Math.min(mag.length - 1, mid + reach); i++) if (mag[i] > mag[best]) best = i;
-    return best;
-  };
+  const at = (hz: number) => near(mag, bin, hz);
   const found: number[] = [];
   let strongest = 0;
   while (found.length < maxNotes) {
@@ -98,9 +118,12 @@ export function detectChord(pcm: Float32Array, rate: number, lowest: number, hig
     for (let p = lowest; p <= highest; p++) {
       if (found.includes(p)) continue;
       const f = toHz(p);
-      if (mag[at(f)] < peak * 0.06) continue; // no fundamental: a ghost sub-harmonic
+      // no fundamental: a ghost sub-harmonic, unless the odd harmonics prove a low string
+      if (mag[at(f)] < peak * 0.06 && !(f < 130 && mag[at(f)] > peak * 0.01 && [3, 5].every(h => mag[at(h * f)] > peak * 0.05))) continue;
       let score = 0;
       for (let h = 1; h <= HARMONICS && h * f < rate / 2; h++) score += Math.sqrt(mag[at(h * f)] / peak) / h ** 0.7;
+      // what sits on a harmonic of a note already found is most likely that harmonic
+      if (found.some(q => OVERTONES.includes(p - q)) && score < strongest * 0.75) continue;
       if (score > bestScore) { bestScore = score; bestPitch = p; }
     }
     if (bestPitch < 0 || bestScore < strongest * 0.42) break;
@@ -139,7 +162,8 @@ export class TakeAnalyzer {
   private length = 0;
   private frames: Frame[] = [];
   private lastSample = 0;
-  private chordCache = new Map<string, number[]>();
+  private lastStep = 0;
+  private chordCache = new Map<string, Heard>();
 
   constructor(readonly rate: number, private readonly options: AnalysisOptions) {}
 
@@ -153,13 +177,14 @@ export class TakeAnalyzer {
 
   /** Pitches sounding right now. */
   sounding(): number[] {
-    if (this.level < 10 ** (this.options.gateDb / 20)) return [];
+    if (this.level < this.gate()) return [];
     const single = this.pitch;
     if (this.options.polyphony === 'mono') return single === null ? [] : [single];
     const block = this.frames.length >> 2; // a chord changes slower than the screen
     if (block !== this.heardAt) {
       this.heardAt = block;
-      this.heard = detectChord(this.pcm.subarray(Math.max(0, this.length - Math.round(this.rate * 0.25)), this.length), this.rate, this.options.lowestPitch, this.options.highestPitch);
+      const last = this.pcm.subarray(Math.max(0, this.length - Math.round(this.rate * 0.25)), this.length);
+      this.heard = single !== null && isSingleString(fftMagnitudes(last, SIZE), this.rate, single) ? [single] : detectChord(last, this.rate, this.options.lowestPitch, this.options.highestPitch);
     }
     const chord = this.heard;
     return single !== null && (chord.length < 2 || single >= chord[0]) ? [single] : chord;
@@ -187,20 +212,36 @@ export class TakeAnalyzer {
     const gate = 10 ** (this.options.gateDb / 20);
     while ((this.frames.length + 1) * HOP <= this.length) {
       const from = this.frames.length * HOP, to = from + HOP;
-      let energy = 0, high = 0;
+      let energy = 0, high = 0, edge = 0;
       for (let i = from; i < to; i++) {
         const x = this.pcm[i], d = x - this.lastSample;
         this.lastSample = x;
         energy += x * x;
         high += d * d;
+        edge += (d - this.lastStep) ** 2;
+        this.lastStep = d;
       }
       const rms = Math.sqrt(energy / HOP);
       const p = rms > gate * 0.5
         ? detectPitch(this.pcm, to, this.rate, toHz(this.options.lowestPitch - 1), toHz(this.options.highestPitch + 1))
         : { pitch: NaN, clarity: 0 };
-      this.frames.push({ rms, attack: Math.sqrt(high / HOP), ...p });
+      this.frames.push({ rms, attack: Math.sqrt(high / HOP), edge: Math.sqrt(edge / HOP), ...p });
     }
   }
+
+  /** The chosen gate, raised above a hum or hiss that never stops. */
+  private gate(): number {
+    const chosen = 10 ** (this.options.gateDb / 20), n = this.frames.length;
+    if (n < 40) return chosen;
+    if (Math.abs(n - this.floorAt) > 90) {
+      this.floorAt = n;
+      const levels = Float32Array.from(this.frames, f => f.rms).sort();
+      this.floor = levels[Math.floor(n * 0.05)];
+    }
+    return Math.max(chosen, Math.min(this.floor * 1.8, chosen * 5)); // steady playing is no noise: never raised by more than 14 dB
+  }
+  private floor = 0;
+  private floorAt = -1000;
 
   private onsets(gate: number): number[] {
     const out: number[] = [];
@@ -209,9 +250,9 @@ export class TakeAnalyzer {
     for (let i = 0; i < f.length; i++) {
       const next = f[Math.min(i + 1, f.length - 1)];
       if (Math.max(f[i].rms, next.rms) < gate) continue;
-      let attack = 0, body = 0;
-      for (let k = Math.max(0, i - 5); k < i; k++) { attack = Math.max(attack, f[k].attack); body = Math.max(body, f[k].rms); }
-      const jump = f[i].attack > attack * 1.7 + gate * 0.05 || f[i].rms > body * 1.6 + gate * 0.2;
+      let attack = 0, body = 0, edge = 0;
+      for (let k = Math.max(0, i - 5); k < i; k++) { attack = Math.max(attack, f[k].attack); body = Math.max(body, f[k].rms); edge = Math.max(edge, f[k].edge); }
+      const jump = f[i].attack > attack * 1.7 + gate * 0.05 || f[i].rms > body * 1.6 + gate * 0.2 || f[i].edge > edge * 2.2 + gate * 0.08;
       if (jump && (!out.length || i - out[out.length - 1] >= refractory)) out.push(i);
     }
     return out;
@@ -238,7 +279,7 @@ export class TakeAnalyzer {
 
   /** @param startMs wall clock of the first sample  @param fromMs skip notes older than this (live preview) */
   notes(startMs: number, fromMs = -Infinity): NoteEvent[] {
-    const gate = 10 ** (this.options.gateDb / 20);
+    const gate = this.gate();
     const f = this.frames;
     const ms = (frame: number) => startMs + ((frame * HOP) / this.rate) * 1000;
     const onsets = this.onsets(gate);
@@ -253,13 +294,13 @@ export class TakeAnalyzer {
       if (off - on < 3) return; // click, not a note
       const velocity = Math.max(1, Math.min(127, Math.round(127 + 20 * Math.log10(peak) * 2.2)));
 
-      const chord = this.options.polyphony === 'mono' ? [] : this.chordAt(on, off);
       const settle = Math.min(6, Math.floor((off - on) / 2));
       const clear = f.slice(on + settle, off).filter(x => x.clarity > 0.8);
-      const steady = clear.length >= (off - on - settle) * 0.6;
+      const steady = clear.length >= (off - on - settle) * 0.6, middle = median(clear.map(x => x.pitch));
+      const heard = this.options.polyphony === 'mono' ? null : this.chordAt(on, off, steady ? middle : NaN);
+      const chord = heard?.pitches ?? [];
       // the common period of a chord always lies below its lowest note; a single string never does
-      const isChord = chord.length > 1 && (this.options.polyphony === 'chords' || !steady || median(clear.map(x => x.pitch)) < chord[0] - 0.5);
-      if (isChord) {
+      if (heard && !heard.single && chord.length && (heard.ringing || (steady && middle < chord[0] - 0.5) || (chord.length > 1 && (this.options.polyphony === 'chords' || !steady)))) {
         for (const pitch of chord) out.push({ pitch, onMs: ms(on), offMs: ms(off), velocity });
         return;
       }
@@ -283,16 +324,25 @@ export class TakeAnalyzer {
     return out;
   }
 
-  private chordAt(on: number, off: number): number[] {
-    const from = on * HOP + Math.round(this.rate * 0.012);
-    const to = Math.min(off * HOP, from + Math.round(this.rate * 0.4));
-    if (to - from < this.rate * 0.09) return [];
-    const key = `${from}:${to}`;
-    let chord = this.chordCache.get(key);
-    if (!chord) {
-      chord = detectChord(this.pcm.subarray(from, to), this.rate, this.options.lowestPitch, this.options.highestPitch);
-      this.chordCache.set(key, chord);
+  /** What was picked at `on`: strings still ringing from before are left out. */
+  private chordAt(on: number, off: number, pitch: number): Heard | null {
+    const { rate, pcm, options } = this;
+    const from = on * HOP + Math.round(rate * 0.012), to = Math.min(off * HOP, from + Math.round(rate * 0.4));
+    if (to - from < rate * 0.05) return null;
+    const key = `${from}:${to}:${Math.round(pitch)}`;
+    let heard = this.chordCache.get(key);
+    if (heard) return heard;
+    const now = pcm.subarray(from, to);
+    heard = { pitches: [], single: Number.isFinite(pitch) && isSingleString(fftMagnitudes(now, SIZE), rate, pitch), ringing: false };
+    if (!heard.single && to - from >= rate * 0.09) {
+      const all = detectChord(now, rate, options.lowestPitch, options.highestPitch), length = Math.round(rate * 0.09), end = on * HOP - Math.round(rate * 0.006);
+      const old = end - length >= 0 ? fftMagnitudes(pcm.subarray(end - length, end), SIZE) : null, fresh = fftMagnitudes(pcm.subarray(from, from + length), SIZE), bin = rate / SIZE;
+      const strength = (mag: Float32Array, p: number) => [1, 2, 3].reduce((n, h) => n + mag[near(mag, bin, toHz(p) * h)], 0);
+      const picked = old ? all.filter(p => strength(fresh, p) > strength(old, p) * 1.25) : all;
+      heard.ringing = picked.length > 0 && picked.length < all.length;
+      heard.pitches = picked.length ? picked : all;
     }
-    return chord;
+    this.chordCache.set(key, heard);
+    return heard;
   }
 }

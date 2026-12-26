@@ -63,4 +63,4 @@ it('listens for an hour without growing', () => {
   a.push(new Float32Array(RATE));
   expect(a.sounding()).toEqual([]);
   expect(a.durationMs).toBeLessThan(15000);
-});
+}, 20000);

@@ -9,7 +9,7 @@
 <nav aria-label="Indice">
   <a class="top" href="./">Apri Narcissolo</a>
   <a class="lang" href="./guide.html" lang="en">English</a>
-  <a href="#start">Primi passi</a><a href="#screen">Lo schermo</a><a href="#files">File</a><a href="#play">Riproduzione</a><a href="#select">Selezionare una parte</a><a href="#edit">Modificare</a><a href="#measures">BPM e metro</a><a href="#record">Registrare</a><a href="#hear">Sentirsi mentre si suona</a><a href="#scales">Scale e improvvisazione</a><a href="#effects">Suono ed effetti</a><a href="#settings">Impostazioni</a><a href="#keys">Scorciatoie</a><a href="#trouble">Se qualcosa non va</a><a href="#limits">Limiti attuali</a>
+  <a href="#start">Primi passi</a><a href="#screen">Lo schermo</a><a href="#files">File</a><a href="#play">Riproduzione</a><a href="#select">Selezionare una parte</a><a href="#edit">Modificare</a><a href="#measures">BPM e metro</a><a href="#record">Registrare</a><a href="#hear">Sentirsi mentre si suona</a><a href="#scales">Scale e improvvisazione</a><a href="#effects">Suono ed effetti</a><a href="#automation">Automazioni</a><a href="#settings">Impostazioni</a><a href="#keys">Scorciatoie</a><a href="#trouble">Se qualcosa non va</a><a href="#limits">Limiti attuali</a>
 </nav>
 <main>
 <h1>Guida di Narcissolo</h1>
@@ -31,7 +31,7 @@
 <li><b>Barra in alto:</b> file, annulla, riproduzione, velocità, metronomo, loop, count-in, scale, questa guida e impostazioni.</li>
 <li><b>Seconda barra:</b> strumenti per modificare le note e aspetto della pagina: pentagramma e tab o solo tab, scura o chiara.</li>
 <li><b>Al centro:</b> lo spartito della traccia selezionata.</li>
-<li><b>A destra:</b> opzioni di registrazione ed effetti della traccia.</li>
+<li><b>A destra:</b> due schede, suono ed effetti della traccia e opzioni di registrazione.</li>
 <li><b>In basso:</b> tutte le tracce e le battute. Una casella colorata contiene note, una grigia è vuota. Le sezioni sono segnate da una linea arancio.</li>
 </ul>
 <p>Nel pannello in basso clicca il nome di una traccia per mostrarla, o una casella per andare a quella battuta. <b>M</b> silenzia la traccia, <b>S</b> la fa suonare da sola, il cursore regola il volume. <b>+ Track</b> aggiunge una traccia con lo strumento e il nome che scegli. Per rinominare una traccia fai doppio clic sul nome o usa la matita nel pannello a destra.</p>
@@ -42,7 +42,7 @@
 <li><b>Open</b> legge i file di Guitar Pro da 3 a 8 e MusicXML. Puoi anche trascinare un file sulla finestra.</li>
 <li><b>Save</b> chiede dove mettere un file <b>.gp</b> che si apre con Guitar Pro 7 e 8, e ricorda l'ultima cartella. Il nome proposto finisce con "(Narcissolo)", così l'originale resta al sicuro. I browser senza quella finestra salvano nei download.</li>
 </ul>
-<p>Tieni il file originale: le impostazioni di ampli e pedali non vengono scritte nella copia. Non c'è salvataggio automatico, quindi salva prima di chiudere.</p>
+<p>Vengono salvati anche ampli, pedali e automazioni. Tieni comunque il file originale: l'impaginazione di Guitar Pro non viene conservata. Non c'è salvataggio automatico, quindi salva prima di chiudere.</p>
 
 <h2 id="play">Riproduzione</h2>
 <ul>
@@ -92,7 +92,7 @@
 <img src="./guide/record.png" alt="Registrazione, con la striscia dal vivo sotto lo spartito" width="1500" height="950">
 <ol>
 <li>Seleziona una traccia con corde e la battuta da cui partire.</li>
-<li>Scegli la <b>Source</b> a destra. I dispositivi MIDI e audio sono elencati separatamente.</li>
+<li>Apri la scheda <b>Recording</b> a destra e scegli la <b>Source</b>. I dispositivi MIDI e audio sono elencati separatamente.</li>
 <li>Regola le opzioni qui sotto, premi il pulsante rosso o <kbd>R</kbd>, e suona.</li>
 <li>Premi di nuovo per fermare. La registrazione si ferma anche alla fine del brano.</li>
 </ol>
@@ -107,7 +107,7 @@
 </table>
 <p>L'app sceglie corda e tasto in modo che la mano si sposti il meno possibile. Le note MIDI fuori dall'estensione della traccia vengono scartate, e un messaggio dice quante: se la tastiera è spostata di un'ottava, usa <b>Shift MIDI notes</b> nelle impostazioni.</p>
 <h3>Mettere a punto il tempo</h3>
-<p>Registra una battuta di semiminime sul click. Se vengono scritte in ritardo, alza <b>Latency compensation</b> nelle impostazioni di 10 o 20 ms e riprova. Se sono in anticipo, abbassala.</p>
+<p>Nelle impostazioni premi <b>Measure it</b> accanto a <b>Latency compensation</b> e suona una nota su ognuno degli otto click: il valore viene impostato da solo. Se le note sono ancora in ritardo, alzalo di 10 ms. Se sono in anticipo, abbassalo.</p>
 <h3>Avere un segnale pulito dalla chitarra</h3>
 <ul>
 <li>Usa un suono pulito, senza distorsione, delay o riverbero.</li>
@@ -175,8 +175,28 @@
 </ol>
 
 <h2 id="effects">Suono ed effetti</h2>
-<p><b>Sound</b>, nel pannello a destra, dà alla traccia uno dei 128 suoni inclusi. Lo usano la riproduzione e Hear yourself, e viene salvato nel file. Se la traccia cambiava suono lungo il brano, quello nuovo li sostituisce tutti; <kbd>Ctrl</kbd>+<kbd>Z</kbd> li riporta. Le tracce di batteria tengono il loro kit.</p>
-<p>Per i file <b>.gp</b> salvati da Guitar Pro 7 o 8, il pannello a destra mostra ampli e pedali di ogni suono e gli effetti del master. Le manopole indicano le posizioni salvate. Gli effetti spenti sono attenuati. Per ora vengono solo mostrati: la riproduzione non li applica. I formati più vecchi non li rendono leggibili.</p>
+<img src="./guide/sound.png" alt="Il pannello Sound con i pedali e la corsia Automation sotto lo spartito" width="1500" height="950">
+<p>La scheda <b>Sound</b> a destra riguarda la traccia scelta.</p>
+<ul>
+<li><b>Instruments of</b> sceglie l'elenco: strumenti MIDI per Guitar Pro da 3 a 6, quelli da studio per Guitar Pro 7 e 8. Segue il file che apri, ed è anche la versione a cui sono destinati i file salvati. Un file per la 7 si apre anche con la 8.</li>
+<li><b>Instrument</b> è quello che userà Guitar Pro. <b>Heard here as</b> è il più vicino dei 128 suoni di questa app, usato dalla riproduzione e da Hear yourself.</li>
+<li><b>Pedals and amp:</b> trascina una manopola in su o in giù, oppure selezionala e usa le frecce. Con <kbd>Maiusc</kbd> i passi sono piccoli. Clicca il nome per accendere o spegnere un effetto. Le frecce cambiano l'ordine, il cestino lo toglie. Un suono ne tiene fino a sei.</li>
+<li><b>Master effects</b> sono quelli su tutto il brano.</li>
+</ul>
+<p>Il file conserva le manopole in ordine ma senza nomi, quindi qui non ne hanno. Per ora gli effetti si modificano e si salvano, ma in questa app non si sentono: apri il file con Guitar Pro per ascoltarli.</p>
+<h3>Cambiare suono lungo il brano</h3>
+<p>Vai alla battuta in cui parte il suono nuovo e premi <b>New sound from bar</b>. È una copia, quindi cambia liberamente strumento e pedali. Se i suoni sono più di uno, <b>Sound to edit</b> sceglie quale stai modificando e <b>Use from bar</b> ne richiama uno.</p>
+
+<h2 id="automation">Automazioni</h2>
+<p>Premi <b>Automation</b> o <kbd>A</kbd>. La corsia sotto lo spartito mostra cosa cambia lungo il brano, trovato nel file o scritto da te: BPM, metro, e suono, volume e pan della traccia o del master. Il menu dice quanti cambi ha ogni voce.</p>
+<ul>
+<li>Clicca la corsia per aggiungere un cambio. Trascina un punto per spostarlo. Si aggancia ai tempi: con <kbd>Alt</kbd> lo metti dove vuoi.</li>
+<li>Scrivi battuta, tempo e valore per essere preciso. <b>Glide</b> passa gradualmente al cambio successivo.</li>
+<li>Con la corsia selezionata, <kbd>←</kbd> <kbd>→</kbd> scelgono un cambio, <kbd>↑</kbd> <kbd>↓</kbd> lo regolano, <kbd>Canc</kbd> lo toglie.</li>
+<li>Nella corsia del metro, clicca un tratto per cambiarlo.</li>
+<li>Il cursore del volume di una traccia automatizzata sposta tutta la curva.</li>
+</ul>
+<p>La riproduzione le segue, ritornelli compresi. Due eccezioni, salvate ma non ascoltabili qui: il pan del master e i BPM graduali, che cambiano di colpo.</p>
 
 <h2 id="settings">Impostazioni</h2>
 <img src="./guide/settings.png" alt="Impostazioni con il test dell'ingresso in corso" width="1500" height="950">
@@ -202,6 +222,7 @@
 <tr><td><kbd>R</kbd></td><td>Avvia e ferma la registrazione</td></tr>
 <tr><td><kbd>M</kbd> <kbd>L</kbd></td><td>Metronomo, loop</td></tr>
 <tr><td><kbd>K</kbd></td><td>Blocca o sblocca la scala</td></tr>
+<tr><td><kbd>A</kbd></td><td>Automazioni</td></tr>
 <tr><td><kbd>N</kbd> <kbd>H</kbd></td><td>Pannello scale, sentirsi mentre si suona</td></tr>
 <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Movimento precedente e successivo</td></tr>
 <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Corda sopra e sotto</td></tr>
@@ -228,7 +249,8 @@
 
 <h2 id="limits">Limiti attuali</h2>
 <ul>
-<li>Gli effetti vengono mostrati ma non applicati al suono.</li>
+<li>Gli effetti si modificano e si salvano, ma qui non si sentono.</li>
+<li>Da audio, le note suonate sopra corde lasciate vibrare sono lette con meno sicurezza.</li>
 <li>La registrazione non scrive terzine.</li>
 <li>Le tracce di batteria sono in sola lettura.</li>
 <li>Negli accordi da audio possono mancare le note raddoppiate all'ottava.</li>
