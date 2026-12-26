@@ -65,6 +65,7 @@ const isPlaying = () => api.playerState === alphaTab.synth.PlayerState.Playing;
 
 // ---------- score ----------
 const navigator_ = new Navigator({
+  resized: () => automation.draw(),
   select: (t, bar) => { if (recorder || preparing) return; selectTrack(t, bar ?? cursor?.beat.voice.bar.index ?? 0); if (bar !== null) { clearSelection(); seek(bar); } },
   extend: bar => {
     const s = staff(), here = cursor?.beat.voice.bar.index ?? 0;
@@ -469,7 +470,7 @@ async function startRecording() {
     syncMidi();
     const opened = await Recorder.open(s, {
       source: prefs.source, grid: prefs.grid, dynamics: prefs.dynamics === 'auto' ? null : Number(prefs.dynamics), sensitivity: prefs.sensitivity,
-      latency: prefs.latency, polyphony: prefs.polyphony, expression: prefs.expression, gate: prefs.gate, transpose: prefs.transpose, monitor: monitorOptions(),
+      latency: prefs[latencyKey()], polyphony: prefs.polyphony, expression: prefs.expression, gate: prefs.gate, transpose: prefs.transpose, monitor: monitorOptions(),
     });
     clearSelection();
     api.playbackRange = null;
@@ -730,6 +731,7 @@ function showAutomation(open: boolean) {
   press($('automationToggle'), open);
   automation.draw();
 }
+window.addEventListener('resize', () => navigator_.draw());
 $('automationToggle').onclick = () => showAutomation(!prefs.automationOpen);
 function showTab(tab: 'sound' | 'record') {
   setPref('sideTab', tab);
@@ -762,7 +764,6 @@ bind('polyphony', () => prefs.polyphony, v => setPref('polyphony', v as Polyphon
 bind('expression', () => prefs.expression, (_, on) => setPref('expression', on));
 bind('transpose', () => String(prefs.transpose), v => setPref('transpose', Number(v)));
 bind('gate', () => String(prefs.gate), v => setPref('gate', Number(v)), () => { $('gateValue').textContent = `${prefs.gate} dB`; });
-bind('latency', () => String(prefs.latency), v => setPref('latency', Number(v) || 0));
 bind('volume', () => String(prefs.volume), v => setPref('volume', Number(v)), () => { api.masterVolume = prefs.volume / 100; });
 bind('view', () => prefs.view, v => setPref('view', v as 'ScoreTab' | 'Tab'), () => {
   if (api.settings.display.staveProfile === StaveProfile[prefs.view]) return;
@@ -802,10 +803,11 @@ async function fillSources() {
     select.value = prefs.source;
   }
   monitorBox.checked = prefs[monitorKey()];
+  $<HTMLInputElement>('latency').value = String(prefs[latencyKey()]);
   sourceReady = access[isAudioSource() ? 'audio' : 'midi'] === 'on' && sources.some(s => s.id === prefs.source);
   void updateListener();
 }
-for (const id of ['source', 'defaultSource']) $<HTMLSelectElement>(id).onchange = e => { setPref('source', (e.target as HTMLSelectElement).value); stopTest(); void fillSources(); };
+for (const id of ['source', 'defaultSource']) $<HTMLSelectElement>(id).onchange = e => { setPref('source', (e.target as HTMLSelectElement).value); stopCalibration?.(); stopTest(); void fillSources(); };
 onSourcesChanged(() => void fillSources());
 
 const outputSelect = $<HTMLSelectElement>('output');
@@ -827,7 +829,11 @@ allow('enableMidi', enableMidi);
 allow('enableAudio', enableAudio);
 // ---------- hearing yourself ----------
 const isAudioSource = () => prefs.source.startsWith('audio:');
+let stopCalibration: (() => void) | null = null;
 const monitorKey = () => (isAudioSource() ? 'monitorAudio' : 'monitorMidi');
+/** Audio and MIDI arrive with different delays. */
+const latencyKey = () => (isAudioSource() ? 'latency' : 'midiLatency');
+bind('latency', () => String(prefs[latencyKey()]), v => setPref(latencyKey(), Number(v) || 0));
 const monitorVolume = () => (prefs[monitorKey()] ? prefs.monitorVolume / 100 : 0);
 const programHere = () => { const r = rack.tracks[trackIndex]; return r ? soundAt(r, cursor?.beat.voice.bar.index ?? 0).program : 29; };
 const monitorOptions = (program = programHere()) => ({ program, output: prefs.output, volume: monitorVolume(), response: prefs.response });
@@ -978,7 +984,6 @@ $('testInput').onclick = async () => {
 };
 // ---------- latency ----------
 const CLICKS = 8, CLICK_MS = 600;
-let stopCalibration: (() => void) | null = null;
 /** Plays clicks, listens to the answer and sets the compensation to the usual distance between them. */
 async function calibrate() {
   if (stopCalibration) return stopCalibration();
@@ -1006,7 +1011,7 @@ async function calibrate() {
       timer = window.setTimeout(() => {
         const delay = clickDelay(heardFrom.notes().map(n => n.onMs - zero), CLICKS, CLICK_MS);
         if (delay === null) return finish('Not clear enough. Play one short note on each click.');
-        setPref('latency', delay);
+        setPref(latencyKey(), delay);
         $<HTMLInputElement>('latency').value = String(delay);
         finish(`Set to ${delay} ms.`);
       }, 400);

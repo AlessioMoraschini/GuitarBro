@@ -102,12 +102,12 @@
 <tr><td>Shortest note</td><td>The grid notes are aligned to, from 1/8 to 1/64. Use the longest value your part needs: a fine grid also writes your small timing errors.</td></tr>
 <tr><td>Dynamics</td><td><b>Detect</b> writes how hard you play. <b>All ppp</b> to <b>All fff</b> give every note the same level.</td></tr>
 <tr><td>Sensitivity</td><td>Only with Detect. Higher values write smaller differences in force.</td></tr>
-<tr><td>Audio reads</td><td><b>Notes and chords</b> decides by itself. <b>Single notes only</b> is the most reliable for solos and riffs. <b>Chords first</b> prefers chords.</td></tr>
+<tr><td>Audio reads</td><td><b>Notes and chords</b> decides by itself. <b>Single notes only</b> suits solos and riffs in which one string sounds at a time. <b>Chords first</b> prefers chords.</td></tr>
 <tr><td>Detect bends and vibrato</td><td>Experimental. From audio it works on single notes. From MIDI it reads the pitch wheel.</td></tr>
 </table>
 <p>The app chooses string and fret so that your hand moves as little as possible. MIDI notes outside the range of the track are left out, and a message tells you how many: use <b>Shift MIDI notes</b> in Settings if your keyboard is an octave away.</p>
 <h3>Getting the timing right</h3>
-<p>In Settings press <b>Measure it</b> next to <b>Latency compensation</b> and play one note on each of the eight clicks: the value is set for you. If notes are still written late, raise it by 10 ms. If they are early, lower it.</p>
+<p>In Settings press <b>Measure it</b> next to <b>Latency compensation</b> and play one note on each of the eight clicks: the value is set for you, separately for MIDI and audio. If notes are still written late, raise it by 10 ms. If they are early, lower it.</p>
 <h3>Getting a clean signal from a guitar</h3>
 <ul>
 <li>Use a clean sound, without distortion, delay or reverb.</li>
@@ -240,7 +240,7 @@
 <tr><td>The dot is red</td><td>The permission was refused. Click the icon at the left of the address, allow it and reload.</td></tr>
 <tr><td>"Nothing was heard"</td><td>Press Test input. If the level moves but stays below the line, lower the noise gate or raise the gain.</td></tr>
 <tr><td>Notes land early or late</td><td>Adjust Latency compensation, as described under Recording.</td></tr>
-<tr><td>Wrong notes from the guitar</td><td>Use a clean sound, tune up, choose Single notes only, and mute the other strings.</td></tr>
+<tr><td>Wrong notes from the guitar</td><td>Use a clean sound, tune up, and mute the other strings. If one string at a time sounds, choose Single notes only.</td></tr>
 <tr><td>I hear myself twice</td><td>Direct monitoring of your interface is also on: switch off one of the two.</td></tr>
 <tr><td>I hear myself late</td><td>Follow Reducing the delay.</td></tr>
 <tr><td>I do not see the latest version</td><td>Close every Narcissolo window and open it again.</td></tr>

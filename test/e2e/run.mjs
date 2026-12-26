@@ -89,7 +89,7 @@ const HELPERS = `window.tab = (track, from = 0, to = 99) => narcissolo.api.score
   (x.notes.map(n => (n.isTieDestination ? 't' : '') + n.realValue).join('+') || 'r') + '/' + x.duration + '.'.repeat(x.dots)).join(' '));
 window.notes = (track, from = 0, to = 99) => narcissolo.api.score.tracks[track].staves[0].bars.slice(from, to).flatMap(b => b.voices[0].beats).flatMap(b => b.notes).filter(n => !n.isTieDestination);
 window.pick = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('change')); };
-window.bar = n => { const c = document.getElementById('bars').getBoundingClientRect(); document.getElementById('bars').dispatchEvent(new MouseEvent('click', { clientX: c.left + n * 20 + 10, clientY: c.top + 25, bubbles: true })); };`;
+window.bar = n => { const c = document.getElementById('bars').getBoundingClientRect(); document.getElementById('bars').dispatchEvent(new MouseEvent('click', { clientX: c.left + (n + 0.5) * c.width / narcissolo.api.score.masterBars.length, clientY: c.top + 25, bubbles: true })); };`;
 
 const FAKE_MIDI = `(() => { const input = new EventTarget(); Object.assign(input, { id: 'k1', name: 'MIDI keyboard', state: 'connected', open: async () => input });
   navigator.requestMIDIAccess = async () => ({ inputs: new Map([['k1', input]]) });
@@ -248,6 +248,7 @@ const scenarios = {
     await js('pick("defaultSource","midi:k1"); performance.clearMarks("downbeat"); document.getElementById("calibrate").click()'); await until('performance.getEntriesByName("downbeat").length', 4000);
     await js('(() => { const zero = performance.getEntriesByName("downbeat")[0].startTime - 8 * 600; for (let k = 0; k < 8; k++) setTimeout(() => midi(0x90, 60, 90), zero + k * 600 + 80 - performance.now()); })()');
     await until('/^Set to/.test(document.getElementById("calibrateText").textContent)', 8000); const set = await js('Number(document.getElementById("latency").value)'); assert(set >= 75 && set <= 110, `latency ${set}`);
+    assert(await js('JSON.parse(localStorage.narcissolo).latency') === 0, 'measuring MIDI must leave audio alone');
     await js('document.querySelector("#settings .primary").click()'); await sleep(200);
     assert(await text('testInput') === 'Test input', 'test must stop with the dialog');
     return `${before.join(' / ')} -> ${heard}, latency measured ${set} for 80`;
@@ -292,7 +293,7 @@ const scenarios = {
     assert(await from() === 'bars 2 to 4' && await painted(), `selection must survive a track change: ${await from()}, painted ${await painted()}, ${await js('document.querySelector(".at-selection").innerHTML')}`);
     await js('document.querySelectorAll(".track")[2].querySelector(".name").click()'); await idle(); await sleep(400);
     await key('Escape'); assert(await from() === 'whole track' && !(await painted()), 'Esc clears');
-    await click(await at(1, 0)); await js('(() => { const c = document.getElementById("bars"), r = c.getBoundingClientRect(); c.dispatchEvent(new MouseEvent("click", { shiftKey: true, clientX: r.left + 5 * 20 + 10, clientY: r.top + 25, bubbles: true })); })()');
+    await click(await at(1, 0)); await js('(() => { const c = document.getElementById("bars"), r = c.getBoundingClientRect(); c.dispatchEvent(new MouseEvent("click", { shiftKey: true, clientX: r.left + 5.5 * r.width / narcissolo.api.score.masterBars.length, clientY: r.top + 25, bubbles: true })); })()');
     assert(await from() === 'bars 2 to 6', `shift+click on bars: ${await from()}`);
     await click(await at(1, 0)); assert(await from() === 'whole track', 'a click clears');
     await drag(await at(0, 0), await at(0, -1));
@@ -499,7 +500,7 @@ const scenarios = {
     await js('bar(4)'); await edit('document.getElementById("newSound").click()'); await edit('choose("sound", "81")');
     assert(JSON.stringify(await js('pure().tracks[0].changes')) === '[[0,0,0],[4,0,1]]', 'second sound');
     await js('document.getElementById("automationToggle").click()'); await sleep(100);
-    const lane = async (name, bar, y, to) => { await js(`choose("laneSelect", "${name}")`); const b = await js('(() => { const r = document.getElementById("lane").getBoundingClientRect(); return { x: r.left, y: r.top }; })()'); const at = (type, bx, by) => send('Input.dispatchMouseEvent', { type, x: b.x + bx * 20 + 3, y: b.y + by, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }); await at('mousePressed', bar, y); await at('mouseReleased', bar, y); steps++; if (to) { await sleep(100); await idle(); await at('mousePressed', bar, y); await at('mouseMoved', to[0], to[1]); await at('mouseReleased', to[0], to[1]); steps++; } await sleep(150); await idle(); };
+    const lane = async (name, bar, y, to) => { await js(`choose("laneSelect", "${name}")`); const b = await js('(() => { const r = document.getElementById("lane").getBoundingClientRect(); return { x: r.left, y: r.top, cell: r.width / narcissolo.api.score.masterBars.length }; })()'); const at = (type, bx, by) => send('Input.dispatchMouseEvent', { type, x: b.x + bx * b.cell + 3, y: b.y + by, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }); await at('mousePressed', bar, y); await at('mouseReleased', bar, y); steps++; if (to) { await sleep(100); await idle(); await at('mousePressed', bar, y); await at('mouseMoved', to[0], to[1]); await at('mouseReleased', to[0], to[1]); steps++; } await sleep(150); await idle(); };
     await lane('volume', 2, 46, [3, 80]); assert(JSON.stringify(await js('pure().tracks[0].volume.map(p => [p.bar, p.value])')) === '[[0,0.9375],[3,0]]' || (await js('pure().tracks[0].volume.length')) === 2 && await js('pure().tracks[0].volume[1].bar') === 3 && await js('pure().tracks[0].volume[1].value') < 0.05, `volume ${JSON.stringify(await js('pure().tracks[0].volume'))}`);
     await js('document.getElementById("lane").focus()'); await key('ArrowLeft'); await edit('document.getElementById("pointGlide").click()'); assert(await js('pure().tracks[0].volume[0].linear'), 'glide'); await shot('automation');
     await lane('tempo', 5, 30); await edit('choose("pointValue", "92.5")'); assert(await js('narcissolo.api.score.masterBars[5].tempoAutomations[0].value') === 92.5, 'tempo');

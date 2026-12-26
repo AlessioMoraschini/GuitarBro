@@ -3,7 +3,8 @@ import { $, el, press } from './dom';
 
 const ROW = 26, HEAD = 20;
 /** Width of a bar, shared with the automation lane. */
-export const CELL = 20;
+/** Width of a bar: short songs fill the space, long ones scroll. The automation lane shares it. */
+export let CELL = 20;
 type Track = alphaTab.model.Track;
 
 const PALETTE = ['#c9804f', '#5f93b5', '#6a9f78', '#b39a55', '#9072ab', '#b06a7d', '#559c94', '#7d88b8'];
@@ -12,6 +13,8 @@ export interface NavigatorHandlers {
   select(track: number, bar: number | null): void;
   /** Shift+click: everything from the selected bar to this one. */
   extend(bar: number): void;
+  /** The bars got wider or narrower. */
+  resized(): void;
   canRename(): boolean;
   rename(track: Track, name: string): void;
   mute(track: Track, on: boolean): void;
@@ -110,6 +113,8 @@ export class Navigator {
     if (!score) return;
     [...$('tracks').querySelectorAll<HTMLInputElement>('input[type=range]')].forEach((v, i) => { if (score.tracks[i] && v !== document.activeElement) v.value = String(score.tracks[i].playbackInfo.volume); });
     [...$('tracks').children].forEach((r, i) => r.classList.toggle('on', i === this.track));
+    const cell = Math.max(20, Math.min(64, Math.floor($('barsScroll').clientWidth / score.masterBars.length)));
+    if (cell !== CELL) { CELL = cell; this.on.resized(); }
     const w = score.masterBars.length * CELL, h = HEAD + score.tracks.length * ROW, dpr = Math.min(devicePixelRatio, 32000 / w);
     canvas.width = w * dpr; canvas.height = h * dpr;
     canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;

@@ -102,12 +102,12 @@
 <tr><td>Shortest note</td><td>La griglia a cui si allineano le note, da 1/8 a 1/64. Usa il valore più lungo che basta alla tua parte: una griglia fitta scrive anche le piccole imprecisioni.</td></tr>
 <tr><td>Dynamics</td><td><b>Detect</b> scrive quanto suoni forte. Da <b>All ppp</b> ad <b>All fff</b> tutte le note hanno lo stesso livello.</td></tr>
 <tr><td>Sensitivity</td><td>Solo con Detect. Più è alta, più vengono scritte anche piccole differenze di forza.</td></tr>
-<tr><td>Audio reads</td><td><b>Notes and chords</b> decide da solo. <b>Single notes only</b> è il più affidabile per assoli e riff. <b>Chords first</b> preferisce gli accordi.</td></tr>
+<tr><td>Audio reads</td><td><b>Notes and chords</b> decide da solo. <b>Single notes only</b> va bene per assoli e riff in cui suona una corda alla volta. <b>Chords first</b> preferisce gli accordi.</td></tr>
 <tr><td>Detect bends and vibrato</td><td>Sperimentale. Da audio funziona sulle note singole. Da MIDI legge la rotella del pitch.</td></tr>
 </table>
 <p>L'app sceglie corda e tasto in modo che la mano si sposti il meno possibile. Le note MIDI fuori dall'estensione della traccia vengono scartate, e un messaggio dice quante: se la tastiera è spostata di un'ottava, usa <b>Shift MIDI notes</b> nelle impostazioni.</p>
 <h3>Mettere a punto il tempo</h3>
-<p>Nelle impostazioni premi <b>Measure it</b> accanto a <b>Latency compensation</b> e suona una nota su ognuno degli otto click: il valore viene impostato da solo. Se le note sono ancora in ritardo, alzalo di 10 ms. Se sono in anticipo, abbassalo.</p>
+<p>Nelle impostazioni premi <b>Measure it</b> accanto a <b>Latency compensation</b> e suona una nota su ognuno degli otto click: il valore viene impostato da solo, separato per MIDI e audio. Se le note sono ancora in ritardo, alzalo di 10 ms. Se sono in anticipo, abbassalo.</p>
 <h3>Avere un segnale pulito dalla chitarra</h3>
 <ul>
 <li>Usa un suono pulito, senza distorsione, delay o riverbero.</li>
@@ -241,7 +241,7 @@
 <tr><td>Il pallino è rosso</td><td>Il permesso è stato negato. Clicca l'icona a sinistra dell'indirizzo, permettilo e ricarica.</td></tr>
 <tr><td>"Nothing was heard"</td><td>Premi Test input. Se il livello si muove ma resta sotto la lineetta, abbassa il noise gate o alza il gain.</td></tr>
 <tr><td>Note in anticipo o in ritardo</td><td>Regola Latency compensation, come spiegato in Registrare.</td></tr>
-<tr><td>Note sbagliate dalla chitarra</td><td>Usa un suono pulito, accorda, scegli Single notes only e stoppa le altre corde.</td></tr>
+<tr><td>Note sbagliate dalla chitarra</td><td>Usa un suono pulito, accorda e stoppa le altre corde. Se suona una corda alla volta, scegli Single notes only.</td></tr>
 <tr><td>Mi sento doppio</td><td>È attivo anche il direct monitoring della scheda: spegni uno dei due.</td></tr>
 <tr><td>Mi sento in ritardo</td><td>Segui Ridurre il ritardo.</td></tr>
 <tr><td>Non vedo l'ultima versione</td><td>Chiudi tutte le finestre di Narcissolo e riaprilo.</td></tr>

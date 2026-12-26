@@ -21,7 +21,7 @@ export function perform(picks: Pick[], { hum = 0, hiss = 0, drive = 0, ring = fa
     const loss = p.mute ? 0.955 : 0.9965 ** Math.min(1, period / 200), count = Math.round((ring && !p.mute ? p.length + 0.35 : p.length) * RATE), from = Math.round(p.at * RATE);
     let head = 0, before = 0;
     for (let i = 0; i < count + 480 && from + i < out.length; i++) {
-      const a = line[head], b = line[(head + 1) % line.length], v = a + (b - a) * frac;
+      const a = line[head], b = line[(head + 1) % line.length], v = b + (a - b) * frac;
       out[from + i] += v * gain * (i > count ? 1 - (i - count) / 480 : 1);
       line[head] = loss * 0.5 * (v + before); before = v;
       head = (head + 1) % (size + 1);
@@ -37,6 +37,8 @@ export function perform(picks: Pick[], { hum = 0, hiss = 0, drive = 0, ring = fa
 
 const run = (pitches: number[], step: number, length = step * 0.96, extra: Partial<Pick> = {}): Pick[] => pitches.map((pitch, i) => ({ at: 0.3 + i * step, length, pitch, ...extra }));
 const LOW = [33, 33, 36, 38, 33, 40, 38, 36, 35, 33, 41, 40], LEAD = [57, 60, 62, 64, 67, 69, 72, 69, 67, 64, 62, 60, 64, 69, 74, 76], RIFF = [40, 40, 43, 40, 45, 40, 46, 45, 40, 40, 43, 40];
+const strum = (chords: number[][], step: number): Pick[] => chords.flatMap((c, i) => c.map((pitch, s) => ({ at: 0.3 + i * step + s * 0.004, length: step * 0.92, pitch, gain: 0.4 })));
+const FIFTHS = [40, 45, 50, 52, 57, 43].map(root => [root, root + 7]), TRIADS = [[52, 56, 59], [57, 60, 64], [55, 59, 62], [50, 54, 57]];
 export const HARD: Record<string, { picks: Pick[]; room?: Room }> = {
   'clean lead, 1/8 at 120': { picks: run(LEAD, 0.25) },
   'fast lead, 1/16 at 150': { picks: run([...LEAD, ...LEAD], 0.1) },
@@ -50,7 +52,12 @@ export const HARD: Record<string, { picks: Pick[]; room?: Room }> = {
   'hum and hiss': { picks: run(LEAD, 0.25, 0.2), room: { hum: 0.008, hiss: 0.004 } },
   'soft after loud': { picks: run(LEAD, 0.3).map((p, i) => ({ ...p, gain: i % 2 ? 0.08 : 0.7 })) },
   'silence after the music, with hum': { picks: [...run(LEAD.slice(0, 6), 0.25, 0.2), { at: 5, length: 0.2, pitch: 64 }], room: { hum: 0.008, hiss: 0.004 } },
-  'wide bends of dynamics, 1/8 triplets': { picks: run(LEAD, 0.167).map((p, i) => ({ ...p, gain: [0.6, 0.2, 0.35][i % 3] })) },
+  'power chords': { picks: strum(FIFTHS, 0.4) },
+  'fast power chords': { picks: strum([...FIFTHS, ...FIFTHS], 0.2), room: { drive: 6 } },
+  'power chords, overdriven': { picks: strum(FIFTHS, 0.4), room: { drive: 12 } },
+  'triads, overdriven': { picks: strum(TRIADS, 0.6), room: { drive: 12 } },
+  'loud and soft without a pause': { picks: Array.from({ length: 48 }, (_, i) => ({ at: 0.3 + i * 0.2, length: 0.195, pitch: LEAD[i % 5], gain: [0.7, 0.12, 0.3, 0.06][i % 4] })) },
+  'uneven dynamics, 1/8 triplets': { picks: run(LEAD, 0.167).map((p, i) => ({ ...p, gain: [0.6, 0.2, 0.35][i % 3] })) },
 };
 
 /** Share of notes right (within 50 ms, same pitch), counting both the missed and the invented ones. */

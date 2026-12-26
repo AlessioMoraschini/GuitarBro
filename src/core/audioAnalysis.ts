@@ -85,18 +85,48 @@ function near(mag: Float32Array, bin: number, hz: number) {
   return best;
 }
 
+/** Heights of the partials at these multiples of a pitch, against the highest of the first eight. */
+function partials(mag: Float32Array, rate: number, pitch: number) {
+  const bin = rate / SIZE, hz = toHz(pitch), at = (k: number) => (k * hz < rate / 2 ? mag[near(mag, bin, k * hz)] : 0);
+  const top = Math.max(...[1, 2, 3, 4, 5, 6, 7, 8].map(at)) || 1;
+  return (k: number) => at(k) / top;
+}
+const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+/** Something sounds between the harmonics: more than one string. */
+const between = (part: (k: number) => number) => Math.max(...[1.5, 2.5, 3.5].map(part)) > 0.1;
 /**
- * Whether a sound is one string at this pitch. A chord also repeats with a common period, but then
- * many harmonics of that period are missing; low strings are often weak only in the first one.
+ * A fifth repeats an octave below its root, where harmonics 1, 5 and 7 belong to neither string.
+ * An overdriven amp adds them back, but weaker than in a string really playing there.
  */
+const hollow = (part: (k: number) => number) => mean([1, 5, 7].map(part)) < 0.25 * mean([2, 3, 4, 6].map(part));
+/** Higher up, a single string with a weak first harmonic looks the same: there it counts as one. */
+const HIGHEST_ROOT = 62;
+
+/** Whether a sound is one string at this pitch. Low strings are often weak in the first harmonic. */
 export function isSingleString(mag: Float32Array, rate: number, pitch: number): boolean {
-  const bin = rate / SIZE, hz = toHz(pitch), heights = Array.from({ length: 8 }, (_, h) => ((h + 1) * hz < rate / 2 ? mag[near(mag, bin, (h + 1) * hz)] : 0));
-  const top = Math.max(...heights), present = heights.map((v, h) => {
-    // a partial stands out from what lies halfway to its neighbours
-    const c = (h + 1) * hz, around = Math.max(mag[Math.round((c - hz / 2) / bin)] ?? 0, mag[Math.round((c + hz / 2) / bin)] ?? 0);
-    return v > top * (h ? 0.02 : 0.008) && v > around * 2;
-  });
-  return present[0] && present.filter(Boolean).length >= 6;
+  const part = partials(mag, rate, pitch);
+  return part(1) > 0.008 && !between(part) && !(pitch + 12 <= HIGHEST_ROOT && hollow(part)) && [1, 2, 3, 4, 5, 6, 7, 8].filter(k => part(k) > 0.02).length >= 5;
+}
+
+/** The root of a power chord, or null. Its octave, when played, hides in the root. */
+export function powerChordRoot(mag: Float32Array, rate: number, lowest: number, highest: number): number | null {
+  const bin = rate / SIZE;
+  let best: number | null = null, strongest = 0;
+  for (let root = lowest; root + 7 <= highest && root <= HIGHEST_ROOT; root++) {
+    const part = partials(mag, rate, root - 12), hz = toHz(root - 12);
+    if (part(2) < 0.04 || part(3) < 0.04 || part(4) + part(6) < 0.3 || between(part) || !hollow(part)) continue;
+    // a third or any other note would leave something outside the harmonics
+    let all = 0, own = 0;
+    for (let i = Math.round((hz * 1.5) / bin); i * bin < hz * 8.5; i++) {
+      const energy = mag[i] ** 2, k = (i * bin) / hz;
+      all += energy;
+      if (Math.abs(k - Math.round(k)) < 0.17) own += energy;
+    }
+    // the neighbouring semitone passes too: the right one is centred on the peaks
+    const centred = [2, 3, 4, 6].reduce((n, k) => n + mag[Math.round((k * hz) / bin)], 0);
+    if (own > all * 0.93 && centred > strongest) { strongest = centred; best = root; }
+  }
+  return best;
 }
 
 /**
@@ -106,6 +136,8 @@ export function isSingleString(mag: Float32Array, rate: number, pitch: number): 
 export function detectChord(pcm: Float32Array, rate: number, lowest: number, highest: number, maxNotes = 6): number[] {
   const size = SIZE;
   const mag = fftMagnitudes(pcm, size);
+  const root = powerChordRoot(mag, rate, lowest, highest);
+  if (root !== null) return [root, root + 7];
   const bin = rate / size;
   const peak = mag.reduce((m, v) => Math.max(m, v), 0);
   if (!peak) return [];
@@ -297,15 +329,20 @@ export class TakeAnalyzer {
       const settle = Math.min(6, Math.floor((off - on) / 2));
       const clear = f.slice(on + settle, off).filter(x => x.clarity > 0.8);
       const steady = clear.length >= (off - on - settle) * 0.6, middle = median(clear.map(x => x.pitch));
-      const heard = this.options.polyphony === 'mono' ? null : this.chordAt(on, off, steady ? middle : NaN);
+      const cuts = [on, ...this.legatoSplits(on + settle, off), off];
+      // one string and then another pitch is a melody, whatever the spectrum of the whole says
+      const first = median(f.slice(on + settle, cuts[1]).filter(x => x.clarity > 0.8).map(x => x.pitch));
+      const melody = this.options.polyphony === 'auto' && steady && cuts.length > 2 && !!this.chordAt(on, cuts[1], first)?.single;
+      const heard = this.options.polyphony === 'mono' || melody ? null : this.chordAt(on, off, steady ? middle : NaN);
       const chord = heard?.pitches ?? [];
       // the common period of a chord always lies below its lowest note; a single string never does
-      if (heard && !heard.single && chord.length && (heard.ringing || (steady && middle < chord[0] - 0.5) || (chord.length > 1 && (this.options.polyphony === 'chords' || !steady)))) {
+      const below = this.options.lowestPitch, fifth = chord.length === 2 && chord[1] - chord[0] === 7 && (chord[0] - 12 < below || Math.abs(middle - chord[0] + 12) < 0.6);
+      const several = chord.length > 1 && (this.options.polyphony === 'chords' || !steady || fifth);
+      if (heard && !heard.single && chord.length && (heard.ringing || several || (steady && middle < chord[0] - 0.5))) {
         for (const pitch of chord) out.push({ pitch, onMs: ms(on), offMs: ms(off), velocity });
         return;
       }
       let previous: number | null = null; // a leap over a fifth is a new string, not a hammer-on
-      const cuts = [on, ...this.legatoSplits(on + settle, off), off];
       for (let c = 0; c + 1 < cuts.length; c++) {
         const from = cuts[c] + (c ? 5 : settle), to = cuts[c + 1];
         let track = f.slice(from, to).filter(x => x.clarity > 0.8).map(x => x.pitch).filter(Number.isFinite);
@@ -338,7 +375,9 @@ export class TakeAnalyzer {
       const all = detectChord(now, rate, options.lowestPitch, options.highestPitch), length = Math.round(rate * 0.09), end = on * HOP - Math.round(rate * 0.006);
       const old = end - length >= 0 ? fftMagnitudes(pcm.subarray(end - length, end), SIZE) : null, fresh = fftMagnitudes(pcm.subarray(from, from + length), SIZE), bin = rate / SIZE;
       const strength = (mag: Float32Array, p: number) => [1, 2, 3].reduce((n, h) => n + mag[near(mag, bin, toHz(p) * h)], 0);
-      const picked = old ? all.filter(p => strength(fresh, p) > strength(old, p) * 1.25) : all;
+      const isNew = (p: number) => !old || strength(fresh, p) > strength(old, p) * 1.25;
+      // a new power chord often shares notes with the one before: a new root brings its fifth
+      const picked = all.length === 2 && all[1] - all[0] === 7 && isNew(all[0]) ? all : all.filter(isNew);
       heard.ringing = picked.length > 0 && picked.length < all.length;
       heard.pitches = picked.length ? picked : all;
     }

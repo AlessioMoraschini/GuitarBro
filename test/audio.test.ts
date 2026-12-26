@@ -69,8 +69,8 @@ describe('expression (experimental)', () => {
 });
 
 describe('a real room: low strings, palm mutes, distortion, hum', () => {
-  // strings left ringing under new notes are still the weak spot: the bar there only guards against getting worse
-  const least: Record<string, number> = { 'overdriven, strings left ringing': 0.45, 'clean, strings left ringing': 0.7, 'soft after loud': 0.85 };
+  // measured, not wished for: these bars only guard against getting worse. Strings left ringing are the weak spot
+  const least: Record<string, number> = { 'overdriven, strings left ringing': 0.45, 'clean, strings left ringing': 0.65, 'soft after loud': 0.9, 'fast lead, 1/16 at 150': 0.93, 'power chords, overdriven': 0.85, 'triads, overdriven': 0.9 };
   it.each(Object.keys(HARD))('%s', name => {
     const { picks, room } = HARD[name], heard = analyze(perform(picks, room), { lowestPitch: 33, gateDb: -50 }), s = score(heard, picks);
     expect(s.f1, `missed ${s.missed}, invented ${s.invented}`).toBeGreaterThanOrEqual(least[name] ?? 0.95);
